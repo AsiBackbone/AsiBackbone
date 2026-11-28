@@ -283,8 +283,8 @@ jobs:
     env:
       # Official ZAP 2.17 stable image, resolved from GHCR on 2026-11-28.
       ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:stable@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af
-      DAST_TEMP_ROOT: ${{ runner.temp }}/asi-backbone-dast
-      TEMPLATE_DAST_ROOT: ${{ runner.temp }}/asi-backbone-dast-template
+      DAST_TEMP_ROOT: /tmp/asi-backbone-dast-${{ github.run_id }}-${{ github.run_attempt }}
+      TEMPLATE_DAST_ROOT: /tmp/asi-backbone-dast-template-${{ github.run_id }}-${{ github.run_attempt }}
 
     steps:
       - name: Checkout repository
@@ -343,7 +343,7 @@ jobs:
 
           echo $! > "$DAST_TEMP_ROOT/plain-sample.pid"
 
-          for attempt in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             target_url="$(sed -n \
               's/.*Now listening on: \(http:\/\/127\.0\.0\.1:[0-9][0-9]*\).*/\1/p' \
               artifacts/dast/plain-sample/target.log | tail -n 1)"
@@ -411,7 +411,7 @@ jobs:
 
           echo $! > "$DAST_TEMP_ROOT/packaged-template.pid"
 
-          for attempt in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             target_url="$(sed -n \
               's/.*Now listening on: \(http:\/\/127\.0\.0\.1:[0-9][0-9]*\).*/\1/p' \
               artifacts/dast/packaged-template/target.log | tail -n 1)"
