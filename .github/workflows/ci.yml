@@ -379,8 +379,9 @@ jobs:
         shell: bash
         run: |
           if [ -f "$DAST_TEMP_ROOT/plain-sample.pid" ]; then
-            kill "$(cat "$DAST_TEMP_ROOT/plain-sample.pid")" 2>/dev/null || true
-            wait "$(cat "$DAST_TEMP_ROOT/plain-sample.pid")" 2>/dev/null || true
+            bash eng/dast/stop-process.sh \
+              "$(cat "$DAST_TEMP_ROOT/plain-sample.pid")" \
+              "plain sample"
           fi
 
       - name: Generate packaged-template DAST target
@@ -453,8 +454,9 @@ jobs:
         shell: bash
         run: |
           if [ -f "$DAST_TEMP_ROOT/packaged-template.pid" ]; then
-            kill "$(cat "$DAST_TEMP_ROOT/packaged-template.pid")" 2>/dev/null || true
-            wait "$(cat "$DAST_TEMP_ROOT/packaged-template.pid")" 2>/dev/null || true
+            bash eng/dast/stop-process.sh \
+              "$(cat "$DAST_TEMP_ROOT/packaged-template.pid")" \
+              "packaged-template host"
           fi
 
       - name: Upload plain-sample DAST reports
