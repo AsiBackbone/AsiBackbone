@@ -21,12 +21,13 @@ function Get-PlanPolicyErrors {
         $errors.Add("$Name must use the TARGET_URL environment variable.")
     }
 
-    if ($Text -match '(?m)^\s*-?\s*type:\s*activeScan(?:\s|$)') {
+    $activeScanPattern = '(?m)^\s*-?\s*type:\s*(?:"activeScan"|''activeScan''|activeScan)(?:\s*(?:#.*)?)$'
+    if ($Text -match $activeScanPattern) {
         $errors.Add("$Name must remain passive and must not define an activeScan job.")
     }
 
-    if ($Text -match 'https?://(?!127\.0\.0\.1|json\.schemastore\.org)') {
-        $errors.Add("$Name contains a literal non-loopback URL.")
+    if ($Text -match 'https?://') {
+        $errors.Add("$Name contains a literal URL; targets must use TARGET_URL.")
     }
 
     foreach ($required in @(
@@ -64,14 +65,22 @@ scanOnlyInScope: true
         throw 'DAST plan validator self-test rejected the valid fixture.'
     }
 
-    $active = "$valid`n- type: activeScan"
-    if (-not ((Get-PlanPolicyErrors -Text $active -Name 'active') -match 'must remain passive')) {
-        throw 'DAST plan validator self-test did not reject active scanning.'
+    foreach ($activeValue in @('activeScan', '"activeScan"', "'activeScan'")) {
+        $active = "$valid`n- type: $activeValue"
+        if (-not ((Get-PlanPolicyErrors -Text $active -Name 'active') -match 'must remain passive')) {
+            throw "DAST plan validator self-test did not reject active scanning value: $activeValue"
+        }
     }
 
-    $external = $valid.Replace('${TARGET_URL}', 'https://example.com')
-    if (-not ((Get-PlanPolicyErrors -Text $external -Name 'external') -match 'non-loopback URL')) {
-        throw 'DAST plan validator self-test did not reject an external target.'
+    foreach ($externalUrl in @(
+        'https://example.com',
+        'https://127.0.0.1.evil.example',
+        'https://127.0.0.1@evil.example'
+    )) {
+        $external = $valid.Replace('${TARGET_URL}', $externalUrl)
+        if (-not ((Get-PlanPolicyErrors -Text $external -Name 'external') -match 'literal URL')) {
+            throw "DAST plan validator self-test did not reject a literal target: $externalUrl"
+        }
     }
 
     Write-Host 'DAST plan validator self-test passed.'

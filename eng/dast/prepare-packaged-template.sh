@@ -3,16 +3,18 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 package_output="${1:-$repo_root/artifacts/packages}"
-work_root="${2:-${RUNNER_TEMP:-/tmp}/asi-backbone-dast-template}"
+trusted_temp_root="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
+work_root="${2:-$trusted_temp_root/asi-backbone-dast-template}"
 project_name="AsiBackboneDastTemplate"
-project_dir="$work_root/$project_name"
 
-case "$work_root" in
-  ""|/|"$repo_root")
-    echo "Refusing to use unsafe DAST work root: '$work_root'." >&2
-    exit 1
-    ;;
-esac
+trusted_temp_root="$(realpath -m -- "$trusted_temp_root")"
+work_root="$(realpath -m -- "$work_root")"
+expected_work_root="$trusted_temp_root/asi-backbone-dast-template"
+if [ "$work_root" != "$expected_work_root" ]; then
+  echo "DAST work root must be the dedicated temporary path $expected_work_root: $work_root" >&2
+  exit 1
+fi
+project_dir="$work_root/$project_name"
 
 if [[ "$package_output" != /* ]]; then
   package_output="$repo_root/$package_output"

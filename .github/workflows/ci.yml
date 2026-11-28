@@ -284,7 +284,6 @@ jobs:
       # Official ZAP 2.17 stable image, resolved from GHCR on 2026-11-28.
       ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:stable@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af
       DAST_TEMP_ROOT: /tmp/asi-backbone-dast-${{ github.run_id }}-${{ github.run_attempt }}
-      TEMPLATE_DAST_ROOT: /tmp/asi-backbone-dast-template-${{ github.run_id }}-${{ github.run_attempt }}
 
     steps:
       - name: Checkout repository
@@ -332,13 +331,10 @@ jobs:
 
           ASPNETCORE_ENVIRONMENT=Development \
           ASPNETCORE_URLS=http://127.0.0.1:0 \
+          ASPNETCORE_CONTENTROOT="$GITHUB_WORKSPACE/samples/PlainAspNetCoreHost" \
           ConnectionStrings__AsiBackbone="Data Source=$DAST_TEMP_ROOT/plain-sample.db" \
-            dotnet run \
-              --project samples/PlainAspNetCoreHost/AsiBackbone.Samples.PlainAspNetCoreHost.csproj \
-              --configuration "$CONFIGURATION" \
-              --no-build \
-              --no-restore \
-              --no-launch-profile \
+            dotnet \
+              "samples/PlainAspNetCoreHost/bin/$CONFIGURATION/net10.0/AsiBackbone.Samples.PlainAspNetCoreHost.dll" \
               > artifacts/dast/plain-sample/target.log 2>&1 &
 
           echo $! > "$DAST_TEMP_ROOT/plain-sample.pid"
@@ -369,10 +365,12 @@ jobs:
         id: plain_scan
         continue-on-error: true
         shell: bash
+        env:
+          TARGET_URL: ${{ steps.start_plain.outputs.target_url }}
         run: >
           bash eng/dast/run-zap-plan.sh
           .zap/plain-sample.yaml
-          "${{ steps.start_plain.outputs.target_url }}"
+          "$TARGET_URL"
           plain-sample
           "$ZAP_IMAGE"
 
@@ -390,7 +388,7 @@ jobs:
         run: >
           bash eng/dast/prepare-packaged-template.sh
           "$PACKAGE_OUTPUT"
-          "$TEMPLATE_DAST_ROOT"
+          "$RUNNER_TEMP/asi-backbone-dast-template"
 
       - name: Start disposable packaged-template host
         id: start_template
@@ -398,15 +396,13 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$DAST_TEMP_ROOT" artifacts/dast/packaged-template
+          template_dast_root="$RUNNER_TEMP/asi-backbone-dast-template"
 
           ASPNETCORE_ENVIRONMENT=Development \
           ASPNETCORE_URLS=http://127.0.0.1:0 \
-            dotnet run \
-              --project "$TEMPLATE_DAST_ROOT/AsiBackboneDastTemplate/AsiBackboneDastTemplate.csproj" \
-              --configuration "$CONFIGURATION" \
-              --no-build \
-              --no-restore \
-              --no-launch-profile \
+          ASPNETCORE_CONTENTROOT="$template_dast_root/AsiBackboneDastTemplate" \
+            dotnet \
+              "$template_dast_root/AsiBackboneDastTemplate/bin/$CONFIGURATION/net10.0/AsiBackboneDastTemplate.dll" \
               > artifacts/dast/packaged-template/target.log 2>&1 &
 
           echo $! > "$DAST_TEMP_ROOT/packaged-template.pid"
@@ -443,10 +439,12 @@ jobs:
         id: template_scan
         continue-on-error: true
         shell: bash
+        env:
+          TARGET_URL: ${{ steps.start_template.outputs.target_url }}
         run: >
           bash eng/dast/run-zap-plan.sh
           .zap/packaged-template.yaml
-          "${{ steps.start_template.outputs.target_url }}"
+          "$TARGET_URL"
           packaged-template
           "$ZAP_IMAGE"
 
@@ -481,7 +479,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          rm -rf -- "$DAST_TEMP_ROOT" "$TEMPLATE_DAST_ROOT"
+          rm -rf -- "$DAST_TEMP_ROOT" "$RUNNER_TEMP/asi-backbone-dast-template"
 
       - name: Enforce scanner execution success
         if: always()

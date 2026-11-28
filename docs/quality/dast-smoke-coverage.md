@@ -61,7 +61,7 @@ dotnet build samples/PlainAspNetCoreHost/AsiBackbone.Samples.PlainAspNetCoreHost
 ASPNETCORE_ENVIRONMENT=Development \
 ASPNETCORE_URLS=http://127.0.0.1:5081 \
 ConnectionStrings__AsiBackbone='Data Source=/tmp/asibackbone-dast-sample.db' \
-dotnet run --project samples/PlainAspNetCoreHost/AsiBackbone.Samples.PlainAspNetCoreHost.csproj --configuration Release --no-build --no-restore
+dotnet run --project samples/PlainAspNetCoreHost/AsiBackbone.Samples.PlainAspNetCoreHost.csproj --configuration Release --no-build --no-restore --no-launch-profile
 ```
 
 ```bash
@@ -74,7 +74,7 @@ To reproduce the packaged-template target, first populate `artifacts/packages` u
 bash eng/dast/prepare-packaged-template.sh artifacts/packages /tmp/asi-backbone-dast-template
 ASPNETCORE_ENVIRONMENT=Development \
 ASPNETCORE_URLS=http://127.0.0.1:5082 \
-dotnet run --project /tmp/asi-backbone-dast-template/AsiBackboneDastTemplate/AsiBackboneDastTemplate.csproj --configuration Release --no-build --no-restore
+dotnet run --project /tmp/asi-backbone-dast-template/AsiBackboneDastTemplate/AsiBackboneDastTemplate.csproj --configuration Release --no-build --no-restore --no-launch-profile
 ```
 
 ```bash
