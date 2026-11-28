@@ -271,6 +271,230 @@ jobs:
           path: ${{ env.XML_DOCS_OUTPUT }}/cs1591-inventory.md
           if-no-files-found: warn
 
+  dast-smoke:
+    name: OWASP ZAP DAST smoke
+    needs: build-test-pack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    permissions:
+      contents: read
+
+    env:
+      # Official ZAP 2.17 stable image, resolved from GHCR on 2026-11-28.
+      ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:stable@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af
+      DAST_TEMP_ROOT: /tmp/asi-backbone-dast-${{ github.run_id }}-${{ github.run_attempt }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Validate DAST plan policy
+        shell: pwsh
+        run: |
+          ./scripts/Validate-DastPlans.ps1 -SelfTest
+          ./scripts/Validate-DastPlans.ps1
+
+      - name: Download workflow-produced packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: asi-backbone-packages
+          path: ${{ env.PACKAGE_OUTPUT }}
+
+      - name: Restore plain sample
+        run: >
+          dotnet restore
+          samples/PlainAspNetCoreHost/AsiBackbone.Samples.PlainAspNetCoreHost.csproj
+          --locked-mode
+          -p:Configuration="$CONFIGURATION"
+
+      - name: Build plain sample
+        run: >
+          dotnet build
+          samples/PlainAspNetCoreHost/AsiBackbone.Samples.PlainAspNetCoreHost.csproj
+          --configuration "$CONFIGURATION"
+          --no-restore
+
+      - name: Start disposable plain sample
+        id: start_plain
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$DAST_TEMP_ROOT" artifacts/dast/plain-sample
+
+          ASPNETCORE_ENVIRONMENT=Development \
+          ASPNETCORE_URLS=http://127.0.0.1:0 \
+          ASPNETCORE_CONTENTROOT="$GITHUB_WORKSPACE/samples/PlainAspNetCoreHost" \
+          ConnectionStrings__AsiBackbone="Data Source=$DAST_TEMP_ROOT/plain-sample.db" \
+            dotnet \
+              "samples/PlainAspNetCoreHost/bin/$CONFIGURATION/net10.0/AsiBackbone.Samples.PlainAspNetCoreHost.dll" \
+              > artifacts/dast/plain-sample/target.log 2>&1 &
+
+          echo $! > "$DAST_TEMP_ROOT/plain-sample.pid"
+
+          for _ in $(seq 1 60); do
+            target_url="$(sed -n \
+              's/.*Now listening on: \(http:\/\/127\.0\.0\.1:[0-9][0-9]*\).*/\1/p' \
+              artifacts/dast/plain-sample/target.log | tail -n 1)"
+            if [ -n "$target_url" ] && \
+              curl --fail --silent --show-error "$target_url/sample/decision" > /dev/null; then
+              echo "target_url=$target_url" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            if ! kill -0 "$(cat "$DAST_TEMP_ROOT/plain-sample.pid")" 2>/dev/null; then
+              cat artifacts/dast/plain-sample/target.log
+              exit 1
+            fi
+
+            sleep 1
+          done
+
+          cat artifacts/dast/plain-sample/target.log
+          echo "Plain sample did not become ready." >&2
+          exit 1
+
+      - name: Run plain-sample ZAP baseline
+        id: plain_scan
+        continue-on-error: true
+        shell: bash
+        env:
+          TARGET_URL: ${{ steps.start_plain.outputs.target_url }}
+        run: >
+          bash eng/dast/run-zap-plan.sh
+          .zap/plain-sample.yaml
+          "$TARGET_URL"
+          plain-sample
+          "$ZAP_IMAGE"
+
+      - name: Stop disposable plain sample
+        if: always()
+        shell: bash
+        run: |
+          if [ -f "$DAST_TEMP_ROOT/plain-sample.pid" ]; then
+            bash eng/dast/stop-process.sh \
+              "$(cat "$DAST_TEMP_ROOT/plain-sample.pid")" \
+              "plain sample"
+          fi
+
+      - name: Generate packaged-template DAST target
+        shell: bash
+        run: >
+          bash eng/dast/prepare-packaged-template.sh
+          "$PACKAGE_OUTPUT"
+          "$RUNNER_TEMP/asi-backbone-dast-template"
+
+      - name: Start disposable packaged-template host
+        id: start_template
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$DAST_TEMP_ROOT" artifacts/dast/packaged-template
+          template_dast_root="$RUNNER_TEMP/asi-backbone-dast-template"
+
+          ASPNETCORE_ENVIRONMENT=Development \
+          ASPNETCORE_URLS=http://127.0.0.1:0 \
+          ASPNETCORE_CONTENTROOT="$template_dast_root/AsiBackboneDastTemplate" \
+            dotnet \
+              "$template_dast_root/AsiBackboneDastTemplate/bin/$CONFIGURATION/net10.0/AsiBackboneDastTemplate.dll" \
+              > artifacts/dast/packaged-template/target.log 2>&1 &
+
+          echo $! > "$DAST_TEMP_ROOT/packaged-template.pid"
+
+          for _ in $(seq 1 60); do
+            target_url="$(sed -n \
+              's/.*Now listening on: \(http:\/\/127\.0\.0\.1:[0-9][0-9]*\).*/\1/p' \
+              artifacts/dast/packaged-template/target.log | tail -n 1)"
+            status="000"
+            if [ -n "$target_url" ]; then
+              status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+                "$target_url/sample/decision" || true)"
+            fi
+            # The packaged template intentionally has no authentication scheme and
+            # denies its governed sample endpoint until the host owner adds one.
+            if [ "$status" = "403" ]; then
+              echo "target_url=$target_url" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            if ! kill -0 "$(cat "$DAST_TEMP_ROOT/packaged-template.pid")" 2>/dev/null; then
+              cat artifacts/dast/packaged-template/target.log
+              exit 1
+            fi
+
+            sleep 1
+          done
+
+          cat artifacts/dast/packaged-template/target.log
+          echo "Packaged-template host did not become ready." >&2
+          exit 1
+
+      - name: Run packaged-template ZAP baseline
+        id: template_scan
+        continue-on-error: true
+        shell: bash
+        env:
+          TARGET_URL: ${{ steps.start_template.outputs.target_url }}
+        run: >
+          bash eng/dast/run-zap-plan.sh
+          .zap/packaged-template.yaml
+          "$TARGET_URL"
+          packaged-template
+          "$ZAP_IMAGE"
+
+      - name: Stop disposable packaged-template host
+        if: always()
+        shell: bash
+        run: |
+          if [ -f "$DAST_TEMP_ROOT/packaged-template.pid" ]; then
+            bash eng/dast/stop-process.sh \
+              "$(cat "$DAST_TEMP_ROOT/packaged-template.pid")" \
+              "packaged-template host"
+          fi
+
+      - name: Upload plain-sample DAST reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: asi-backbone-dast-plain-sample
+          path: artifacts/dast/plain-sample/**
+          if-no-files-found: warn
+          retention-days: 5
+
+      - name: Upload packaged-template DAST reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: asi-backbone-dast-packaged-template
+          path: artifacts/dast/packaged-template/**
+          if-no-files-found: warn
+          retention-days: 5
+
+      - name: Remove disposable DAST state
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$DAST_TEMP_ROOT" "$RUNNER_TEMP/asi-backbone-dast-template"
+
+      - name: Enforce scanner execution success
+        if: always()
+        shell: bash
+        env:
+          PLAIN_SCAN_OUTCOME: ${{ steps.plain_scan.outcome }}
+          TEMPLATE_SCAN_OUTCOME: ${{ steps.template_scan.outcome }}
+        run: |
+          if [ "$PLAIN_SCAN_OUTCOME" != "success" ] || [ "$TEMPLATE_SCAN_OUTCOME" != "success" ]; then
+            echo "One or more ZAP plans failed to execute or produce reports." >&2
+            exit 1
+          fi
+
   efcore-provider-contention:
     name: EF Core provider contention
     runs-on: ubuntu-24.04
