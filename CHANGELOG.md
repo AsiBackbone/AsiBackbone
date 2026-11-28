@@ -6,6 +6,13 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Added
+
+- Added a report-only OWASP ZAP DAST smoke job for the runnable plain ASP.NET Core sample and a disposable host
+  generated from the workflow-produced template package. Both targets remain loopback-only, plans are checked in and
+  validated as passive, reports are retained briefly, and alert enforcement remains a separate maintainer decision
+  (#986).
+
 ## [7.5.6] - 2026-11-27
 
 `7.5.6` is a backward-compatible governance, dependency, documentation, and release-validation maintenance patch for

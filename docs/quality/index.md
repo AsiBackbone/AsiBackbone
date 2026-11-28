@@ -11,6 +11,7 @@ Coverage, mutation analysis, smoke testing, and concurrency validation answer di
 | Adapter and Provider Package Coverage | Are consumer-facing adapter/provider packages visible independently from the repository-wide total? | Runs package-scoped coverage baselines for selected integration surfaces so adapter debt cannot hide behind total line coverage. |
 | Mutation Analysis | Would tests fail if behavior changed? | Checks assertion strength by introducing small code mutations and verifying tests catch them. |
 | External Consumer Smoke Test | Can a clean host consume package-shaped artifacts? | Validates package ergonomics, DI registration, host-owned EF persistence, in-memory audit storage, and HTTP allow/deny/acknowledgment flows. |
+| DAST Smoke Coverage | What does a bounded external client observe from the runnable sample and packaged template? | Uses passive, report-only OWASP ZAP plans against disposable loopback hosts without treating a clean report as security certification. |
 | EF Core Outbox Concurrency Validation | What happens under concurrent EF Core writes, retryable failures, and drain-worker contention? | Provides CI-friendly relational evidence for outbox/lifecycle persistence and documents the current non-claiming drain boundary. |
 
 For a governance package, these views all matter. Coverage helps show that policy, acknowledgment, audit, capability-grant, DLP/classification, provider-neutral emission, durable outbox, signing, verification, and canonical-hashing paths are exercised. The Core branch coverage gate protects the framework-neutral governance engine from missed policy, decision, signing, capability, acknowledgment, audit, emission, outbox, DLP/classification, and verification branches. Adapter/provider package coverage makes integration surfaces visible independently from the repository-wide total. Mutation analysis helps show that tests are strong enough to detect behavior changes in selected high-value decision logic and package boundaries. External consumer smoke testing helps prove that package-shaped adoption works from outside the repository's normal project-reference graph. EF Core outbox concurrency validation adds repeatable evidence for durable outbox behavior under concurrent local persistence and worker contention without claiming exactly-once delivery.
@@ -71,6 +72,12 @@ The mutation boundary and explicit deferrals are documented in [Mutation Coverag
 - [External Consumer Smoke Test](external-consumer-smoke-test.md)
 
 The external consumer smoke test packs the repository projects into local NuGet packages, generates a temporary external xUnit project, installs the local packages without project references, and validates Core, ASP.NET Core adapter, EF Core ledger, in-memory audit storage, and HTTP decision-flow ergonomics.
+
+### DAST Smoke Coverage
+
+- [DAST Smoke Coverage](dast-smoke-coverage.md)
+
+The report-only DAST smoke job runs checked-in OWASP ZAP Automation Framework plans against the disposable plain ASP.NET Core sample and a host generated from the workflow-produced template package. The initial policy records alerts and produces short-lived reports; it does not actively attack targets or enforce an alert threshold.
 
 ### EF Core Outbox Concurrency Validation
 

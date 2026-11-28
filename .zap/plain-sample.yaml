@@ -1,0 +1,55 @@
+env:
+  contexts:
+    - name: plain-sample
+      urls:
+        - "${TARGET_URL}"
+      includePaths:
+        - "${TARGET_URL}.*"
+      excludePaths:
+        # These routes are state-changing and are excluded now so a future active
+        # phase cannot inherit a broad scope accidentally.
+        - "${TARGET_URL}/sample/ergonomic/.*"
+        - "${TARGET_URL}/sample/acknowledgments/respond.*"
+  parameters:
+    failOnError: true
+    failOnWarning: false
+    continueOnFailure: false
+    progressToStdout: true
+    maxDuration: 300
+
+jobs:
+  - type: passiveScan-config
+    parameters:
+      scanOnlyInScope: true
+      maxAlertsPerRule: 20
+
+  - type: spider
+    parameters:
+      context: plain-sample
+      url: "${TARGET_URL}/"
+      maxDuration: 2
+      maxDepth: 5
+      maxChildren: 20
+      acceptCookies: false
+
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 2
+
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: "/zap/wrk/artifacts/dast/${REPORT_SLUG}"
+      reportFile: zap-report.json
+      reportTitle: AsiBackbone Plain ASP.NET Core sample DAST baseline
+      reportDescription: Passive, report-only scan of the disposable loopback sample host.
+      displayReport: false
+
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: "/zap/wrk/artifacts/dast/${REPORT_SLUG}"
+      reportFile: zap-report.html
+      reportTitle: AsiBackbone Plain ASP.NET Core sample DAST baseline
+      reportDescription: Passive, report-only scan of the disposable loopback sample host.
+      displayReport: false
