@@ -37,6 +37,12 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
     `Medium` threshold;
   - the scanner container is capped at 4 GB of memory with no swap, 2 CPUs, and 1,024 processes;
   - both targets run under a 512 MiB .NET heap ceiling, and each scan step fails if its target exited during the scan.
+- The documentation site now declares the organization's shared `<meta>` Content Security Policy (landing-page
+  standard 3.3.0) immediately after `<meta charset>` in the DocFX layout override. `Validate-LandingPage.ps1` requires
+  the exact policy in the override and on every built page except generator reports and DocFX `toc.html` fragments. It
+  also fails when an executable inline script, including the rendered DocFX theme bootstrap, is not covered by the
+  policy's hash, when a page uses inline event handlers or `javascript:` URLs, or when `_googleAnalyticsTagId` is set
+  (#990).
 
 ### Fixed
 

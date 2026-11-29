@@ -121,6 +121,19 @@ $requiredBuiltHomepageMetadata = @(
     '<main class="container-xxl" id="main-content" tabindex="-1">'
 )
 
+# Shared <meta> Content Security Policy, landing-page standard 3.3.0 (AsiBackbone/.github#78, issue #990).
+# The text must equal the standard exactly; a policy change starts in AsiBackbone/.github, not here.
+$contentSecurityPolicy = "default-src 'self'; script-src 'self' 'sha256-EqCpmPzzL1OBCKRrI480jhMLWMTYbVQgeZZftbEm4yE='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
+$contentSecurityPolicyElement = "<meta http-equiv=`"Content-Security-Policy`" content=`"$contentSecurityPolicy`">"
+$contentSecurityPolicyScriptHashes = @([regex]::Matches($contentSecurityPolicy, "'sha256-(?<hash>[A-Za-z0-9+/=]+)'") | ForEach-Object { $_.Groups['hash'].Value })
+
+# The DocFX modern theme bootstrap is the only inline script the policy allows; its rendered
+# text is what the policy hash covers.
+$themeScriptMarker = "const theme = localStorage.getItem('theme')"
+
+# Generator-produced reports copied under the site are outside the landing-page standard.
+$generatorReportDirectories = @('coverage', 'mutation')
+
 # The homepage uses the full content width: no table-of-contents sidebar or its loader.
 $forbiddenBuiltHomepageContent = @(
     'id="tocOffcanvas"'
@@ -213,6 +226,106 @@ function Test-DocFxMetadata {
     if ($Content.Contains($legacyBrandSpelling, [StringComparison]::Ordinal)) {
         $Errors.Add("docs/docfx.json uses the legacy '$legacyBrandSpelling' spelling; use 'AsiBackbone'.")
     }
+
+    if ($Content.Contains('"_googleAnalyticsTagId"', [StringComparison]::Ordinal)) {
+        $Errors.Add('docs/docfx.json must not set _googleAnalyticsTagId; the Content Security Policy blocks third-party analytics.')
+    }
+}
+
+function Test-ContentSecurityPolicyPlacement {
+    param([string]$Content, [string]$Name, [System.Collections.Generic.List[string]]$Errors)
+
+    $policyElements = [regex]::Matches($Content, '<meta\s+http-equiv\s*=\s*["'']?Content-Security-Policy', [Text.RegularExpressions.RegexOptions]::IgnoreCase)
+    if ($policyElements.Count -ne 1) {
+        $Errors.Add("$Name must declare exactly one Content-Security-Policy meta element; found $($policyElements.Count).")
+    }
+
+    $policyIndex = $Content.IndexOf($contentSecurityPolicyElement, [StringComparison]::Ordinal)
+    if ($policyIndex -lt 0) {
+        $Errors.Add("$Name is missing the exact landing-page standard Content Security Policy element.")
+        return
+    }
+
+    if (-not [regex]::IsMatch($Content, '<meta charset="utf-8">\s*' + [regex]::Escape($contentSecurityPolicyElement), [Text.RegularExpressions.RegexOptions]::IgnoreCase)) {
+        $Errors.Add("$Name must place the Content Security Policy element immediately after <meta charset=`"utf-8`">.")
+    }
+
+    $firstResource = [regex]::Match($Content, '<(?:script|style|link)\b', [Text.RegularExpressions.RegexOptions]::IgnoreCase)
+    if ($firstResource.Success -and $firstResource.Index -lt $policyIndex) {
+        $Errors.Add("$Name must place the Content Security Policy element before the first <script, <style or <link.")
+    }
+}
+
+function Get-InlineScriptHash {
+    param([string]$ScriptText)
+
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($ScriptText)
+    return [Convert]::ToBase64String([System.Security.Cryptography.SHA256]::HashData($bytes))
+}
+
+# Every executable inline script must be allowed by a policy hash; JSON-LD and other data blocks are not executed.
+function Test-InlineScriptHashes {
+    param([string]$Content, [string]$Name, [System.Collections.Generic.List[string]]$Errors)
+
+    $inlineScripts = [regex]::Matches($Content, '<script(?<attributes>[^>]*)>(?<body>[\s\S]*?)</script>', [Text.RegularExpressions.RegexOptions]::IgnoreCase)
+    foreach ($script in $inlineScripts) {
+        $attributes = $script.Groups['attributes'].Value
+        if ($attributes -match '\bsrc\s*=' -or $attributes -match '\btype\s*=\s*["'']?application/(?:ld\+)?json') {
+            continue
+        }
+
+        $hash = Get-InlineScriptHash $script.Groups['body'].Value
+        if ($contentSecurityPolicyScriptHashes -cnotcontains $hash) {
+            $Errors.Add("$Name contains an inline script whose SHA-256 ($hash) is not allowed by the Content Security Policy.")
+        }
+    }
+
+    if ($Content -match '<[^>]+\son[a-z]+\s*=' -or $Content -match '(?i)(?:href|src|action)\s*=\s*["'']?\s*javascript:') {
+        $Errors.Add("$Name contains an inline event handler or javascript: URL, which the Content Security Policy blocks.")
+    }
+}
+
+function Test-BuiltThemeScript {
+    param([string]$Content, [System.Collections.Generic.List[string]]$Errors)
+
+    $themeScript = [regex]::Match($Content, '<script>(?<body>[^<]*' + [regex]::Escape($themeScriptMarker) + '[^<]*)</script>')
+    if (-not $themeScript.Success) {
+        $Errors.Add('built index.html does not render the DocFX inline theme script.')
+        return
+    }
+
+    $hash = Get-InlineScriptHash $themeScript.Groups['body'].Value
+    if ($contentSecurityPolicyScriptHashes -cnotcontains $hash) {
+        $Errors.Add("built index.html renders a theme script with SHA-256 $hash, which the Content Security Policy does not allow; a DocFX or layout change altered the script.")
+    }
+}
+
+function Test-BuiltSitePolicy {
+    param([string]$SiteRoot, [System.Collections.Generic.List[string]]$Errors)
+
+    $pages = @(Get-ChildItem -LiteralPath $SiteRoot -Recurse -File -Filter '*.html' | Where-Object {
+        $relative = [System.IO.Path]::GetRelativePath($SiteRoot, $_.FullName).Replace('\', '/')
+        $generatorReportDirectories -notcontains $relative.Split('/')[0]
+    })
+
+    $apiPages = @($pages | Where-Object { [System.IO.Path]::GetRelativePath($SiteRoot, $_.FullName).Replace('\', '/').StartsWith('api/', [StringComparison]::Ordinal) })
+    if ($apiPages.Count -eq 0) {
+        $Errors.Add('built site has no generated API pages to check for the Content Security Policy.')
+    }
+
+    foreach ($page in $pages) {
+        $relative = [System.IO.Path]::GetRelativePath($SiteRoot, $page.FullName).Replace('\', '/')
+        $content = Get-Content -LiteralPath $page.FullName -Raw
+
+        # The "default" template still emits toc.html table-of-contents fragments. They have no document head,
+        # and the modern template loads toc.json instead, so they are not pages the policy applies to.
+        if ($page.Name -eq 'toc.html' -and $content -notmatch '(?i)<html[\s>]') {
+            continue
+        }
+
+        Test-ContentSecurityPolicyPlacement $content "built $relative" $Errors
+        Test-InlineScriptHashes $content "built $relative" $Errors
+    }
 }
 
 function Test-HomepageFrontMatter {
@@ -253,6 +366,8 @@ function Test-LayoutTemplate {
             $Errors.Add("docs/templates/layout/_master.tmpl is missing required markup: $requiredText")
         }
     }
+
+    Test-ContentSecurityPolicyPlacement $Content 'docs/templates/layout/_master.tmpl' $Errors
 
     $templateVersion = [regex]::Match($Content, 'DocFX modern template v(?<version>\d+\.\d+\.\d+)')
     if (-not $templateVersion.Success) {
@@ -355,7 +470,41 @@ function Invoke-SelfTest {
     ) + $requiredBuiltSectionIds + $requiredAuthorityContent + $designPhilosophyStatement + '</main>') -join "`n"
     $validDocFx = (@('"template": [ "default", "modern", "templates" ],') + $requiredDocFxMetadata) -join ",`n"
     $validFrontMatter = "---`ntitle: `"Governed Decisions for .NET Applications`"`ndescription: A concise homepage description.`n_disableAffix: true`n_disableToc: true`n---`n`n# Home"
-    $validLayout = (@('{{!This file is based on the DocFX modern template v2.81.0.}}') + $requiredLayoutContent) -join "`n"
+    $validLayout = (@('{{!This file is based on the DocFX modern template v2.81.0.}}', '<meta charset="utf-8">', "    $contentSecurityPolicyElement") + $requiredLayoutContent) -join "`n"
+    $policyAfterLink = $validLayout.Replace("<meta charset=`"utf-8`">`n    $contentSecurityPolicyElement", '<meta charset="utf-8">').Replace('<link rel="canonical" href="{{_canonicalUrl}}">{{/_canonicalUrl}}', "<link rel=`"canonical`" href=`"{{_canonicalUrl}}`">{{/_canonicalUrl}}`n$contentSecurityPolicyElement")
+    $reorderedPolicy = $validLayout.Replace("object-src 'none'; base-uri 'self'", "base-uri 'self'; object-src 'none'")
+
+    # The theme script exactly as DocFX 2.81.0 renders it from the layout; its hash is the one in the policy.
+    $themeScriptBody = "`n        const theme = localStorage.getItem('theme') || 'auto'`n        document.documentElement.setAttribute('data-bs-theme', theme === 'auto' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme)`n      "
+    $validPolicyPage = (@(
+        '<!DOCTYPE html>'
+        '<html lang="en">'
+        '<head>'
+        '<meta charset="utf-8">'
+        $contentSecurityPolicyElement
+        '<title>Page</title>'
+        '<link rel="stylesheet" href="public/main.css">'
+        '<script type="module" src="./public/docfx.min.js"></script>'
+        "<script>$themeScriptBody</script>"
+        '<script type="application/ld+json">{"@context":"https://schema.org"}</script>'
+        '</head>'
+        '<body><main></main></body>'
+        '</html>'
+    )) -join "`n"
+    $alteredThemePage = $validPolicyPage.Replace("|| 'auto'", "|| 'light'")
+    $siteRootValid = Join-Path ([System.IO.Path]::GetTempPath()) ("asibackbone-csp-selftest-" + [guid]::NewGuid().ToString('N'))
+    $siteRootMissingPolicy = "$siteRootValid-missing"
+    foreach ($root in @($siteRootValid, $siteRootMissingPolicy)) {
+        New-Item -ItemType Directory -Path (Join-Path $root 'api'), (Join-Path $root 'coverage') -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $root 'index.html') -Value $validPolicyPage -NoNewline
+        Set-Content -LiteralPath (Join-Path $root 'coverage/index.html') -Value '<html><script>alert(1)</script></html>' -NoNewline
+        Set-Content -LiteralPath (Join-Path $root 'api/toc.html') -Value '<div id="sidetoggle"><input onkeypress="return false;"></div>' -NoNewline
+    }
+    $siteRootFullTocPage = "$siteRootValid-tocpage"
+    Copy-Item -LiteralPath $siteRootValid -Destination $siteRootFullTocPage -Recurse
+    Set-Content -LiteralPath (Join-Path $siteRootFullTocPage 'toc.html') -Value $validPolicyPage.Replace($contentSecurityPolicyElement, '') -NoNewline
+    Set-Content -LiteralPath (Join-Path $siteRootValid 'api/Type.html') -Value $validPolicyPage -NoNewline
+    Set-Content -LiteralPath (Join-Path $siteRootMissingPolicy 'api/Type.html') -Value $validPolicyPage.Replace($contentSecurityPolicyElement, '') -NoNewline
     $reorderedHomepage = (@($requiredHomepageSections[0..2]) + '## Design philosophy' + '## Related projects' + $requiredHomepageContent) -join "`n"
 
     $cases = @(
@@ -392,6 +541,21 @@ function Invoke-SelfTest {
         @{ Name = 'valid layout template'; Check = { param($e) Test-LayoutTemplate $validLayout '2.81.0' $e }; Pass = $true }
         @{ Name = 'layout template without skip link'; Check = { param($e) Test-LayoutTemplate $validLayout.Replace('<a class="skip-link" href="#main-content">Skip to content</a>', '') '2.81.0' $e }; Pass = $false }
         @{ Name = 'layout template behind pinned DocFX'; Check = { param($e) Test-LayoutTemplate $validLayout '2.82.0' $e }; Pass = $false }
+        @{ Name = 'layout template without Content Security Policy'; Check = { param($e) Test-LayoutTemplate $validLayout.Replace($contentSecurityPolicyElement, '') '2.81.0' $e }; Pass = $false }
+        @{ Name = 'layout template with reordered Content Security Policy'; Check = { param($e) Test-LayoutTemplate $reorderedPolicy '2.81.0' $e }; Pass = $false }
+        @{ Name = 'layout template with Content Security Policy after link'; Check = { param($e) Test-LayoutTemplate $policyAfterLink '2.81.0' $e }; Pass = $false }
+        @{ Name = 'layout template with duplicate Content Security Policy'; Check = { param($e) Test-LayoutTemplate ($validLayout + "`n" + $contentSecurityPolicyElement) '2.81.0' $e }; Pass = $false }
+        @{ Name = 'DocFX metadata with analytics'; Check = { param($e) Test-DocFxMetadata ($validDocFx + ",`n`"_googleAnalyticsTagId`": `"G-TEST`"") $e }; Pass = $false }
+        @{ Name = 'valid built theme script'; Check = { param($e) Test-BuiltThemeScript $validPolicyPage $e }; Pass = $true }
+        @{ Name = 'built theme script changed'; Check = { param($e) Test-BuiltThemeScript $alteredThemePage $e }; Pass = $false }
+        @{ Name = 'built theme script missing'; Check = { param($e) Test-BuiltThemeScript $validPolicyPage.Replace($themeScriptMarker, 'const other = 1') $e }; Pass = $false }
+        @{ Name = 'valid built page inline scripts'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage 'page' $e }; Pass = $true }
+        @{ Name = 'built page with unhashed inline script'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('</head>', "<script>console.log('x')</script>`n</head>") 'page' $e }; Pass = $false }
+        @{ Name = 'built page with event handler'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('<main>', '<main onclick="x()">') 'page' $e }; Pass = $false }
+        @{ Name = 'built page with javascript URL'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('<main>', '<main><a href="javascript:void(0)">x</a>') 'page' $e }; Pass = $false }
+        @{ Name = 'valid built site policy (generator reports excluded)'; Check = { param($e) Test-BuiltSitePolicy $siteRootValid $e }; Pass = $true }
+        @{ Name = 'built API page without Content Security Policy'; Check = { param($e) Test-BuiltSitePolicy $siteRootMissingPolicy $e }; Pass = $false }
+        @{ Name = 'built full page named toc.html without Content Security Policy'; Check = { param($e) Test-BuiltSitePolicy $siteRootFullTocPage $e }; Pass = $false }
     )
 
     $failures = [System.Collections.Generic.List[string]]::new()
@@ -402,6 +566,10 @@ function Invoke-SelfTest {
             $expected = if ($case.Pass) { 'success' } else { 'failure' }
             $failures.Add("Self-test '$($case.Name)' expected $expected but got $($caseErrors.Count) error(s).")
         }
+    }
+
+    foreach ($root in @($siteRootValid, $siteRootMissingPolicy, $siteRootFullTocPage)) {
+        Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
     }
 
     if ($failures.Count -gt 0) {
@@ -457,7 +625,14 @@ if ($null -ne $layout) { Test-LayoutTemplate $layout $pinnedDocFxVersion $errors
 if ($SiteDirectory) {
     $siteRoot = if ([System.IO.Path]::IsPathRooted($SiteDirectory)) { $SiteDirectory } else { Join-Path $repoRoot $SiteDirectory }
     $builtHomepage = Read-RequiredFile (Join-Path $siteRoot 'index.html') $errors
-    if ($null -ne $builtHomepage) { Test-BuiltHomepage $builtHomepage $errors }
+    if ($null -ne $builtHomepage) {
+        Test-BuiltHomepage $builtHomepage $errors
+        Test-BuiltThemeScript $builtHomepage $errors
+    }
+
+    if (Test-Path -LiteralPath $siteRoot -PathType Container) {
+        Test-BuiltSitePolicy $siteRoot $errors
+    }
 }
 
 if ($errors.Count -gt 0) {
