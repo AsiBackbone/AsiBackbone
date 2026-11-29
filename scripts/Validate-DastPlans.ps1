@@ -391,6 +391,23 @@ function Get-PlanPolicyErrors {
     }
 
     $spider = @($jobs | Where-Object Type -EQ 'spider')
+    if ($spider.Count -eq 1) {
+        # maxChildren 0 and maxDepth 0 mean unlimited in ZAP, so each crawl dimension needs an explicit positive bound.
+        foreach ($bound in @(
+                @{ Key = 'maxDepth'; Min = 1; Max = 5 },
+                @{ Key = 'maxChildren'; Min = 1; Max = 20 },
+                @{ Key = 'threadCount'; Min = 1; Max = 2 })) {
+            $value = Get-BoundedValue -Body $spider[0].Body -Key $bound.Key
+            if ($null -eq $value -or $value -lt $bound.Min -or $value -gt $bound.Max) {
+                $errors.Add("$Name spider $($bound.Key) must be between $($bound.Min) and $($bound.Max).")
+            }
+        }
+
+        if ($spider[0].Body -notmatch '(?m)^[ 	]+acceptCookies:[ 	]*false[ 	]*(?:#.*)?$') {
+            $errors.Add("$Name spider must set acceptCookies to false.")
+        }
+    }
+
     if ($spider.Count -eq 1 -and $spider[0].Body -notmatch '(?m)^[ \t]+postForm:[ \t]*false[ \t]*(?:#.*)?$') {
         $errors.Add("$Name spider must set postForm to false.")
     }
@@ -557,6 +574,10 @@ jobs:
     parameters:
       context: self-test
       maxDuration: 1
+      maxDepth: 5
+      maxChildren: 20
+      threadCount: 2
+      acceptCookies: false
       postForm: false
   - type: passiveScan-wait
     parameters:
@@ -676,6 +697,11 @@ jobs:
     Test-Rejects ($valid.Replace("      scanOnlyInScope: true`n", "      scanOnlyInScope: true`n      enableTags: true`n")) "setting 'enableTags' outside" 'an unreviewed passive option'
     Test-Rejects ($valid.Replace("      maxScanDurationInMins: 5`n", '').Replace("        - id: 40012`n", "        - id: 40012`n          maxScanDurationInMins: 5`n")) "setting 'maxScanDurationInMins' outside its reviewed place" 'a scan bound moved under a rule, leaving the scan unbounded'
     Test-Rejects ($valid.Replace("      addQueryParam: false`n", '').Replace("      defaultStrength: low`n", "      defaultStrength: low`n      addQueryParam: false`n")) "setting 'addQueryParam' outside its reviewed place" 'a safety flag moved into policyDefinition'
+    Test-Rejects ($valid.Replace('maxChildren: 20', 'maxChildren: 0')) 'spider maxChildren must be between 1 and 20' 'an unlimited spider fan-out'
+    Test-Rejects ($valid.Replace('maxDepth: 5', 'maxDepth: 0')) 'spider maxDepth must be between 1 and 5' 'an unlimited spider depth'
+    Test-Rejects ($valid.Replace('threadCount: 2', 'threadCount: 10')) 'spider threadCount must be between 1 and 2' 'an excessive spider thread count'
+    Test-Rejects ($valid.Replace("      threadCount: 2`n", '')) 'spider threadCount must be between 1 and 2' 'a spider relying on the default thread count'
+    Test-Rejects ($valid.Replace('acceptCookies: false', 'acceptCookies: true')) 'acceptCookies to false' 'a spider that accepts cookies'
     Test-Rejects ($valid.Replace("      postForm: false`n", "        postForm: false`n")) "outside its reviewed place|non-canonical" 'a spider flag nested at the wrong depth'
     Test-Rejects ($valid.Replace('maxRuleDurationInMins: 1', 'maxRuleDurationInMins: 2')) 'maxRuleDurationInMins must be between 1 and 1' 'a rule duration above the documented minute'
     Test-Rejects ($valid.Replace("      scanOnlyInScope: true`n      maxAlertsPerRule: 0", "      scanOnlyInScope: true`n      maxAlertsPerRule: 1")) 'passiveScan-config must set maxAlertsPerRule' 'a capped passive alert count'

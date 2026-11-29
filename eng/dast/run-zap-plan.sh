@@ -43,13 +43,12 @@ if [ "$(realpath -- "$absolute_plan")" != "$(realpath -- "$expected_plan")" ]; t
   exit 1
 fi
 
-case "$fail_on_risk" in
-  Medium | High) ;;
-  *)
-    echo "Alert gate threshold must be Medium or High: $fail_on_risk" >&2
-    exit 1
-    ;;
-esac
+# Stage 5 of #986 enforces Medium and High alerts. A higher threshold would let Medium alerts pass, so the CI runner
+# accepts only Medium; Test-DastAlertGate.ps1 keeps other thresholds for local triage only.
+if [ "$fail_on_risk" != "Medium" ]; then
+  echo "Alert gate threshold must be Medium: $fail_on_risk" >&2
+  exit 1
+fi
 
 if [[ ! "$zap_image" =~ ^ghcr\.io/zaproxy/zaproxy:stable@sha256:[a-f0-9]{64}$ ]]; then
   echo "ZAP image must be the digest-pinned official stable GHCR image." >&2
@@ -78,7 +77,13 @@ if [[ ! "$target_url_regex" =~ ^http://127\\\.0\\\.0\\\.1:[0-9]+$ ]]; then
 fi
 
 set +e
+# Resource ceilings for the scanner container, so a misbehaving scan cannot exhaust the runner while the job timeout
+# runs out. The plans' own duration and thread bounds remain the primary limit.
 docker run --rm \
+  --memory 4g \
+  --memory-swap 4g \
+  --cpus 2 \
+  --pids-limit 1024 \
   --network host \
   --env TARGET_URL="$target_url" \
   --env TARGET_URL_REGEX="$target_url_regex" \

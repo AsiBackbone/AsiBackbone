@@ -47,6 +47,7 @@ $script:DispositionKinds = @('acceptable-behavior', 'scanner-limitation', 'out-o
 $script:DispositionFields = @('pluginId', 'target', 'pathPattern', 'disposition', 'rationale', 'owner', 'reviewBy', 'reviewCondition')
 $script:RiskNames = [ordered]@{ '3' = 'High'; '2' = 'Medium'; '1' = 'Low'; '0' = 'Informational' }
 $script:RiskCodes = @{ 'None' = [int]::MaxValue; 'Low' = 1; 'Medium' = 2; 'High' = 3 }
+$script:MaxReviewDays = 180
 
 function Assert-LoopbackOrigin {
     param([Parameter(Mandatory)][string] $Origin)
@@ -90,7 +91,8 @@ function Get-OriginRelativePath {
 function ConvertTo-DispositionList {
     param(
         [Parameter(Mandatory)][string] $Json,
-        [Parameter(Mandatory)][string] $Canary
+        [Parameter(Mandatory)][string] $Canary,
+        [datetime] $Today = [datetime]::UtcNow.Date
     )
 
     try {
@@ -168,6 +170,12 @@ function ConvertTo-DispositionList {
                 [Globalization.DateTimeStyles]::None,
                 [ref] $reviewBy)) {
             throw "$label reviewBy must be a calendar date in the form yyyy-MM-dd: '$($values.reviewBy)'."
+        }
+
+        # A far-future date would make a "dated" disposition permanent in practice, so every entry must be re-reviewed
+        # within the horizon. Expired entries still load (they suppress nothing and are reported for removal).
+        if ($reviewBy.Date -gt $Today.Date.AddDays($script:MaxReviewDays)) {
+            throw "$label reviewBy must be no more than $($script:MaxReviewDays) days ahead ($($Today.Date.AddDays($script:MaxReviewDays).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture))): '$($values.reviewBy)'."
         }
 
         # Narrow by construction: anchored, rooted at '/', naming one literal path. Only a query part after an escaped
@@ -415,6 +423,7 @@ function Format-DastGateSummary {
 if ($SelfTest) {
     $origin = 'http://127.0.0.1:41234'
     $canary = '/sample/decision?password=zap-passive-canary'
+    $selfTestToday = [datetime] '2026-11-28'
     $urls = @("$origin/", "$origin/sample/decision", "$origin$canary")
 
     function New-Report {
@@ -429,7 +438,7 @@ if ($SelfTest) {
     }
 
     function New-Disposition {
-        param([string] $Plugin = '10038', [string] $Pattern = '^/sample/decision$', [string] $ReviewBy = '2099-01-01', [string] $Disposition = 'acceptable-behavior', [string] $TargetName = 'plain-sample')
+        param([string] $Plugin = '10038', [string] $Pattern = '^/sample/decision$', [string] $ReviewBy = '2027-01-01', [string] $Disposition = 'acceptable-behavior', [string] $TargetName = 'plain-sample')
         return [ordered]@{ pluginId = $Plugin; target = $TargetName; pathPattern = $Pattern; disposition = $Disposition; rationale = 'self-test'; owner = '@self-test'; reviewBy = $ReviewBy; reviewCondition = 'self-test' }
     }
 
@@ -441,7 +450,7 @@ if ($SelfTest) {
     function Invoke-Gate {
         param([string] $Report, [object[]] $Dispositions = @(), [string[]] $UrlList = $urls, [string] $Threshold = 'Medium')
         return Get-DastGateResult -ReportJson $Report -UrlList $UrlList -Origin $origin -TargetName 'plain-sample' `
-            -DispositionList $Dispositions -Canary $canary -Threshold $Threshold -Today ([datetime] '2026-11-28')
+            -DispositionList $Dispositions -Canary $canary -Threshold $Threshold -Today $selfTestToday
     }
 
     function Assert-SelfTest {
@@ -479,7 +488,7 @@ if ($SelfTest) {
     $low = Invoke-Gate -Report (New-Report -Alerts @(New-Alert -Plugin '10021' -Risk '1' -Paths @('/'))) -Threshold 'Low'
     Assert-SelfTest (-not $low.Passed) 'a Low alert must fail when the threshold is Low.'
 
-    $dispositions = ConvertTo-DispositionList -Json (ConvertTo-DispositionJson @(New-Disposition)) -Canary $canary
+    $dispositions = ConvertTo-DispositionList -Json (ConvertTo-DispositionJson @(New-Disposition)) -Canary $canary -Today $selfTestToday
     $suppressed = Invoke-Gate -Report (New-Report -Alerts @(New-Alert -Plugin '10038' -Risk '2' -Paths @('/sample/decision'))) -Dispositions $dispositions
     Assert-SelfTest $suppressed.Passed 'a Medium alert covered by an in-force disposition must pass.'
 
@@ -489,11 +498,16 @@ if ($SelfTest) {
     $otherRule = Invoke-Gate -Report (New-Report -Alerts @(New-Alert -Plugin '10020' -Risk '2' -Paths @('/sample/decision'))) -Dispositions $dispositions
     Assert-SelfTest (-not $otherRule.Passed) 'a disposition must not cover a different rule.'
 
-    $otherTarget = ConvertTo-DispositionList -Json (ConvertTo-DispositionJson @(New-Disposition -TargetName 'packaged-template')) -Canary $canary
+    $otherTarget = ConvertTo-DispositionList -Json (ConvertTo-DispositionJson @(New-Disposition -TargetName 'packaged-template')) -Canary $canary -Today $selfTestToday
     $wrongTarget = Invoke-Gate -Report (New-Report -Alerts @(New-Alert -Plugin '10038' -Risk '2' -Paths @('/sample/decision'))) -Dispositions $otherTarget
     Assert-SelfTest (-not $wrongTarget.Passed) 'a disposition must not cover a different target.'
 
-    $expiredList = ConvertTo-DispositionList -Json (ConvertTo-DispositionJson @(New-Disposition -ReviewBy '2026-11-27')) -Canary $canary
+    $horizonList = ConvertTo-DispositionList -Json (ConvertTo-DispositionJson @(New-Disposition -ReviewBy '2027-05-27')) -Canary $canary -Today $selfTestToday
+    Assert-SelfTest ($horizonList.Count -eq 1) 'a disposition due exactly at the review horizon must load.'
+    Assert-Rejected { ConvertTo-DispositionList -Json (ConvertTo-DispositionJson @(New-Disposition -ReviewBy '2027-05-28')) -Canary $canary -Today $selfTestToday } 'no more than 180 days' 'a disposition dated past the review horizon must be rejected.'
+    Assert-Rejected { ConvertTo-DispositionList -Json (ConvertTo-DispositionJson @(New-Disposition -ReviewBy '2099-01-01')) -Canary $canary -Today $selfTestToday } 'no more than 180 days' 'an effectively permanent disposition must be rejected.'
+
+    $expiredList = ConvertTo-DispositionList -Json (ConvertTo-DispositionJson @(New-Disposition -ReviewBy '2026-11-27')) -Canary $canary -Today $selfTestToday
     $expired = Invoke-Gate -Report (New-Report -Alerts @(New-Alert -Plugin '10038' -Risk '2' -Paths @('/sample/decision'))) -Dispositions $expiredList
     Assert-SelfTest (-not $expired.Passed -and $expired.Expired.Count -eq 1) 'an expired disposition must suppress nothing.'
 
@@ -524,7 +538,7 @@ if ($SelfTest) {
 
     Assert-SelfTest (-not (Invoke-Gate -Report (New-Report -Alerts @()) -UrlList @()).Passed) 'an empty URL export must fail.'
 
-    Assert-Rejected { Get-DastGateResult -ReportJson '{}' -Origin 'http://localhost:8080' -TargetName 'plain-sample' -Canary $canary } 'loopback origin' 'a non-loopback origin must be rejected.'
+    Assert-Rejected { Get-DastGateResult -ReportJson '{}' -Origin 'http://localhost:8080' -TargetName 'plain-sample' -Canary $canary -Today $selfTestToday } 'loopback origin' 'a non-loopback origin must be rejected.'
     Assert-Rejected { Invoke-Gate -Report 'not json' } 'not valid JSON' 'a malformed report must be rejected.'
     Assert-Rejected { Invoke-Gate -Report '{}' } 'site list' 'a report without sites must be rejected.'
 
@@ -543,19 +557,19 @@ if ($SelfTest) {
     )
     foreach ($case in $badDispositions) {
         $json = ConvertTo-DispositionJson @($case.Entry)
-        Assert-Rejected { ConvertTo-DispositionList -Json $json -Canary $canary } $case.Expected "disposition pattern '$($case.Entry.pathPattern)' ($($case.Expected)) must be rejected."
+        Assert-Rejected { ConvertTo-DispositionList -Json $json -Canary $canary -Today $selfTestToday } $case.Expected "disposition pattern '$($case.Entry.pathPattern)' ($($case.Expected)) must be rejected."
     }
 
     $extraField = New-Disposition
     $extraField['scope'] = 'everything'
-    Assert-Rejected { ConvertTo-DispositionList -Json (ConvertTo-DispositionJson @($extraField)) -Canary $canary } 'unknown field' 'an unknown disposition field must be rejected.'
+    Assert-Rejected { ConvertTo-DispositionList -Json (ConvertTo-DispositionJson @($extraField)) -Canary $canary -Today $selfTestToday } 'unknown field' 'an unknown disposition field must be rejected.'
 
     $missingField = New-Disposition
     $missingField.Remove('owner')
-    Assert-Rejected { ConvertTo-DispositionList -Json (ConvertTo-DispositionJson @($missingField)) -Canary $canary } "field 'owner'" 'a missing disposition field must be rejected.'
+    Assert-Rejected { ConvertTo-DispositionList -Json (ConvertTo-DispositionJson @($missingField)) -Canary $canary -Today $selfTestToday } "field 'owner'" 'a missing disposition field must be rejected.'
 
-    Assert-Rejected { ConvertTo-DispositionList -Json '{"dispositions":{}}' -Canary $canary } 'array' 'a non-array dispositions value must be rejected.'
-    Assert-Rejected { ConvertTo-DispositionList -Json '{"dispositions":[],"extra":1}' -Canary $canary } 'unknown top-level' 'an unknown top-level field must be rejected.'
+    Assert-Rejected { ConvertTo-DispositionList -Json '{"dispositions":{}}' -Canary $canary -Today $selfTestToday } 'array' 'a non-array dispositions value must be rejected.'
+    Assert-Rejected { ConvertTo-DispositionList -Json '{"dispositions":[],"extra":1}' -Canary $canary -Today $selfTestToday } 'unknown top-level' 'an unknown top-level field must be rejected.'
 
     Write-Host 'DAST alert gate self-test passed.'
     return
