@@ -15,8 +15,8 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
 - Completed the staged OWASP ZAP DAST rollout: both plans now seed read-only routes with a passive-scan canary, run a
   five-minute active scan limited to a reviewed rule allowlist, and export every requested URL. A new alert gate fails
   CI on scope violations, a missing canary, or unsuppressed Medium or High alerts, honoring only narrow, dated,
-  reviewed dispositions. The plan validator now enforces the active-scan bounds, allowlist, and reviewed exclusions
-  (#986).
+  reviewed dispositions. The plain sample's stateful `/sample/decision` route is analyzed passively but never
+  attacked. The plan validator now enforces the active-scan bounds, allowlist, and reviewed exclusions (#986).
 
 ### Fixed
 
