@@ -8,10 +8,10 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
 
 ### Added
 
-- Added a report-only OWASP ZAP DAST smoke job for the runnable plain ASP.NET Core sample and a disposable host
-  generated from the workflow-produced template package. Both targets remain loopback-only, plans are checked in and
-  validated as passive, reports are retained briefly, and alert enforcement remains a separate maintainer decision
-  (#986).
+- Added an OWASP ZAP DAST smoke job for the runnable plain ASP.NET Core sample and a disposable host generated from
+  the workflow-produced template package. Both targets are loopback-only, plans are checked in and validated, and
+  reports are retained briefly. The job started as a passive, report-only baseline (#986); the next entry records the
+  rollout that made it enforcing.
 - Completed the staged OWASP ZAP DAST rollout: both plans now seed read-only routes with a passive-scan canary, run a
   five-minute active scan limited to a reviewed rule allowlist, and export every requested URL. A new alert gate fails
   CI on scope violations, a missing canary, or unsuppressed Medium or High alerts, honoring only narrow, dated,
