@@ -517,11 +517,15 @@ jobs:
           rm -rf -- "$DAST_TEMP_ROOT" "$RUNNER_TEMP/asi-backbone-dast-template"
 
           # A timed-out or cancelled scan step kills only the docker client; the scanner container keeps running until
-          # it is removed here by the fixed name run-zap-plan.sh gives it.
+          # it is removed here by the fixed name run-zap-plan.sh gives it. Absence must be confirmed: 'docker ps' exits
+          # nonzero when the daemon cannot be queried, and only an empty, successful listing proves the container is gone.
           cleanup_status=0
           for container_name in asi-backbone-dast-plain-sample asi-backbone-dast-packaged-template; do
             docker rm --force "$container_name" > /dev/null 2>&1 || true
-            if docker container inspect "$container_name" > /dev/null 2>&1; then
+            if ! remaining="$(docker ps --all --quiet --filter "name=^/?${container_name}\$")"; then
+              echo "::error::Could not verify that DAST scanner container $container_name was removed; Docker could not be queried."
+              cleanup_status=1
+            elif [ -n "$remaining" ]; then
               echo "::error::DAST scanner container $container_name is still present after cleanup."
               cleanup_status=1
             fi
