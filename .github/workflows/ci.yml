@@ -377,6 +377,8 @@ jobs:
         env:
           TARGET_URL: ${{ steps.start_plain.outputs.target_url }}
         run: |
+          # TEMPORARY #986 cleanup proof: crash the plain sample mid-scan. Revert before merge.
+          ( sleep 25; kill -9 "$(cat "$DAST_TEMP_ROOT/plain-sample.pid")" ) &
           scan_status=0
           bash eng/dast/run-zap-plan.sh \
             .zap/plain-sample.yaml \
@@ -461,6 +463,8 @@ jobs:
       - name: Run packaged-template ZAP scan and alert gate
         id: template_scan
         continue-on-error: true
+        # TEMPORARY #986 cleanup proof: time the scan step out mid-scan. Revert before merge.
+        timeout-minutes: 1
         shell: bash
         env:
           TARGET_URL: ${{ steps.start_template.outputs.target_url }}
@@ -515,6 +519,18 @@ jobs:
         shell: bash
         run: |
           rm -rf -- "$DAST_TEMP_ROOT" "$RUNNER_TEMP/asi-backbone-dast-template"
+
+      # TEMPORARY #986 cleanup proof: report anything the DAST job left behind. Revert before merge.
+      - name: Report DAST leftovers (temporary proof)
+        if: always()
+        shell: bash
+        run: |
+          echo "Target processes:"
+          pgrep -af 'AsiBackbone.Samples.PlainAspNetCoreHost|AsiBackboneDastTemplate' || echo "none"
+          echo "ZAP containers:"
+          docker ps -a --filter ancestor="$ZAP_IMAGE" --format '{{.ID}} {{.Status}}' | grep . || echo "none"
+          echo "Temporary state:"
+          ls -d "$DAST_TEMP_ROOT" "$RUNNER_TEMP/asi-backbone-dast-template" 2>/dev/null || echo "none"
 
       - name: Enforce scanner execution success
         if: always()
