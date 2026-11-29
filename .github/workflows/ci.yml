@@ -528,18 +528,6 @@ jobs:
           done
           exit "$cleanup_status"
 
-      # TEMPORARY #986 cleanup proof: report anything the DAST job left behind. Revert before merge.
-      - name: Report DAST leftovers (temporary proof)
-        if: always()
-        shell: bash
-        run: |
-          echo "Target processes:"
-          pgrep -af 'AsiBackbone.Samples.PlainAspNetCoreHost|AsiBackboneDastTemplate' || echo "none"
-          echo "ZAP containers:"
-          docker ps -a --filter ancestor="$ZAP_IMAGE" --format '{{.ID}} {{.Status}}' | grep . || echo "none"
-          echo "Temporary state:"
-          ls -d "$DAST_TEMP_ROOT" "$RUNNER_TEMP/asi-backbone-dast-template" 2>/dev/null || echo "none"
-
       - name: Enforce scanner execution success
         if: always()
         shell: bash

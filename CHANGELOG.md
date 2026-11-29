@@ -40,6 +40,10 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
 
 ### Fixed
 
+- A timed-out or cancelled DAST scan step left the ZAP scanner container running, because GitHub stops only the
+  `docker run` client. `run-zap-plan.sh` now names each scanner container per target and the unconditional cleanup
+  step removes it, failing if it remains. Forced target-crash, step-timeout, and cancellation runs confirmed that no
+  target process, scanner container, or temporary state is left behind (#986).
 - The plain ASP.NET Core sample now sends `X-Content-Type-Options: nosniff` on every response, and its SQLite
   `DbContext` stores `DateTimeOffset` values as sortable binary so `GET /sample/ledger/{correlationId}` no longer fails
   with `500`. Both defects were found by the DAST baseline. Delete an existing local `asi-backbone-sample.db` so the
