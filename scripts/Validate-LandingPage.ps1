@@ -241,10 +241,17 @@ $htmlTagPattern = '<(?<name>[A-Za-z][A-Za-z0-9:-]*)(?<attributes>(?:"[^"]*"|''[^
 $htmlAttributePattern = '(?<name>[^\s"''>/=]+)(?:\s*=\s*(?:"(?<value>[^"]*)"|''(?<value>[^'']*)''|(?<value>[^\s"''=<>`]+)))?'
 $regexIgnoreCase = [Text.RegularExpressions.RegexOptions]::IgnoreCase
 
+# Comments and script elements are read in one left-to-right pass, as a browser does: whichever starts first wins, so
+# a comment hides a script inside it, and comment-like text inside a script or data block is just script text.
+$htmlRawTextPattern = "(?<comment>$htmlCommentPattern)|(?<script>$htmlScriptPattern)"
+
 function Remove-HtmlComments {
     param([string]$Content)
 
-    return [regex]::Replace($Content, $htmlCommentPattern, '')
+    return [regex]::Replace($Content, $htmlRawTextPattern, {
+        param($m)
+        if ($m.Groups['comment'].Success) { '' } else { $m.Value }
+    }, $regexIgnoreCase)
 }
 
 function Get-HtmlAttributes {
@@ -272,7 +279,10 @@ function Get-HtmlTags {
     )
 
     # Script bodies are raw text, so blank them before looking for tags.
-    $markup = [regex]::Replace((Remove-HtmlComments $Content), $htmlScriptPattern, { param($m) '<script' + $m.Groups['attributes'].Value + '></script>' }, $regexIgnoreCase)
+    $markup = [regex]::Replace($Content, $htmlRawTextPattern, {
+        param($m)
+        if ($m.Groups['comment'].Success) { '' } else { '<script' + $m.Groups['attributes'].Value + '></script>' }
+    }, $regexIgnoreCase)
     $tags = [System.Collections.Generic.List[object]]::new()
     foreach ($match in [regex]::Matches($markup, $htmlTagPattern)) {
         $tagName = $match.Groups['name'].Value
@@ -341,8 +351,11 @@ function Test-SameOriginScriptSource {
 function Test-InlineScriptHashes {
     param([string]$Content, [string]$Name, [System.Collections.Generic.List[string]]$Errors)
 
-    $Content = Remove-HtmlComments $Content
-    foreach ($script in [regex]::Matches($Content, $htmlScriptPattern, $regexIgnoreCase)) {
+    foreach ($script in [regex]::Matches($Content, $htmlRawTextPattern, $regexIgnoreCase)) {
+        if ($script.Groups['comment'].Success) {
+            continue
+        }
+
         $attributes = Get-HtmlAttributes $script.Groups['attributes'].Value
         if ($attributes.Contains('src')) {
             if (-not (Test-SameOriginScriptSource $attributes['src'])) {
@@ -352,7 +365,8 @@ function Test-InlineScriptHashes {
             continue
         }
 
-        if ($attributes.Contains('type') -and $attributes['type'].Trim() -in @('application/ld+json', 'application/json')) {
+        # Compare only the MIME essence, so parameters such as "; charset=utf-8" keep a JSON block a data block.
+        if ($attributes.Contains('type') -and $attributes['type'].Split(';')[0].Trim() -in @('application/ld+json', 'application/json')) {
             continue
         }
 
@@ -679,6 +693,10 @@ function Invoke-SelfTest {
         @{ Name = 'built page with character-encoded javascript URL'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('<main>', '<main><a href="java&#x73;cript:alert(1)">x</a>') 'page' $e }; Pass = $false }
         @{ Name = 'built page with tab-split javascript URL'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('<main>', "<main><a href=`"java`tscript:alert(1)`">x</a>") 'page' $e }; Pass = $false }
         @{ Name = 'built page mentioning javascript: in text'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('<main>', '<main><p>Never use javascript: URLs or onclick= handlers.</p>') 'page' $e }; Pass = $true }
+        @{ Name = 'built page with comment opener in a data block before an inline script'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('</head>', "<script type=`"application/json`">{`"text`":`"<!--`"}</script><script>alert(1)</script>`n</head>") 'page' $e }; Pass = $false }
+        @{ Name = 'built page with comment opener in a data block before an event handler'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('</head>', "<script type=`"application/json`">{`"text`":`"<!--`"}</script>`n</head>").Replace('<main>', '<main onclick="x()">') 'page' $e }; Pass = $false }
+        @{ Name = 'built page with an inline script inside a comment'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('</head>', "<!-- <script>alert(1)</script> -->`n</head>") 'page' $e }; Pass = $true }
+        @{ Name = 'built page with JSON data block carrying a charset parameter'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('</head>', "<script type=`"Application/JSON; charset=utf-8`">{`"a`":1}</script>`n</head>") 'page' $e }; Pass = $true }
         @{ Name = 'built page with javascript URL outside href/src/action'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('<main>', '<main><object data="javascript:alert(1)"></object>') 'page' $e }; Pass = $false }
         @{ Name = 'built page with mixed-case event handler'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('<main>', '<main OnClick="x()">') 'page' $e }; Pass = $false }
     )
