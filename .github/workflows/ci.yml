@@ -335,6 +335,9 @@ jobs:
           set -euo pipefail
           mkdir -p "$DAST_TEMP_ROOT" artifacts/dast/plain-sample
 
+          # 512 MiB GC heap ceiling: in-memory receipts written by attack requests cannot grow without bound, and a
+          # target that hits the limit exits, which the scan step reports as a failure.
+          DOTNET_GCHeapHardLimit=0x20000000 \
           ASPNETCORE_ENVIRONMENT=Development \
           ASPNETCORE_URLS=http://127.0.0.1:0 \
           ASPNETCORE_CONTENTROOT="$GITHUB_WORKSPACE/samples/PlainAspNetCoreHost" \
@@ -373,13 +376,23 @@ jobs:
         shell: bash
         env:
           TARGET_URL: ${{ steps.start_plain.outputs.target_url }}
-        run: >
-          bash eng/dast/run-zap-plan.sh
-          .zap/plain-sample.yaml
-          "$TARGET_URL"
-          plain-sample
-          "$ZAP_IMAGE"
-          "$DAST_FAIL_ON_RISK"
+        run: |
+          scan_status=0
+          bash eng/dast/run-zap-plan.sh \
+            .zap/plain-sample.yaml \
+            "$TARGET_URL" \
+            plain-sample \
+            "$ZAP_IMAGE" \
+            "$DAST_FAIL_ON_RISK" || scan_status=$?
+
+          # A target that crashed or hit its heap limit mid-scan would only show up as connection errors, while the
+          # canary raised before the active phase still passes, so the target must still be running afterwards.
+          if ! kill -0 "$(cat "$DAST_TEMP_ROOT/plain-sample.pid")" 2>/dev/null; then
+            echo "::error::The plain sample exited during the DAST scan (crash or heap limit); see its target.log artifact."
+            exit 1
+          fi
+
+          exit "$scan_status"
 
       - name: Stop disposable plain sample
         if: always()
@@ -406,6 +419,8 @@ jobs:
           mkdir -p "$DAST_TEMP_ROOT" artifacts/dast/packaged-template
           template_dast_root="$RUNNER_TEMP/asi-backbone-dast-template"
 
+          # Same 512 MiB GC heap ceiling as the plain sample.
+          DOTNET_GCHeapHardLimit=0x20000000 \
           ASPNETCORE_ENVIRONMENT=Development \
           ASPNETCORE_URLS=http://127.0.0.1:0 \
           ASPNETCORE_CONTENTROOT="$template_dast_root/AsiBackboneDastTemplate" \
@@ -449,13 +464,23 @@ jobs:
         shell: bash
         env:
           TARGET_URL: ${{ steps.start_template.outputs.target_url }}
-        run: >
-          bash eng/dast/run-zap-plan.sh
-          .zap/packaged-template.yaml
-          "$TARGET_URL"
-          packaged-template
-          "$ZAP_IMAGE"
-          "$DAST_FAIL_ON_RISK"
+        run: |
+          scan_status=0
+          bash eng/dast/run-zap-plan.sh \
+            .zap/packaged-template.yaml \
+            "$TARGET_URL" \
+            packaged-template \
+            "$ZAP_IMAGE" \
+            "$DAST_FAIL_ON_RISK" || scan_status=$?
+
+          # A target that crashed or hit its heap limit mid-scan would only show up as connection errors, while the
+          # canary raised before the active phase still passes, so the target must still be running afterwards.
+          if ! kill -0 "$(cat "$DAST_TEMP_ROOT/packaged-template.pid")" 2>/dev/null; then
+            echo "::error::The packaged-template host exited during the DAST scan (crash or heap limit); see its target.log artifact."
+            exit 1
+          fi
+
+          exit "$scan_status"
 
       - name: Stop disposable packaged-template host
         if: always()

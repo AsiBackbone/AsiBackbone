@@ -88,12 +88,62 @@ function Get-OriginRelativePath {
     return $null
 }
 
+function Assert-UniqueJsonProperty {
+    param(
+        [Parameter(Mandatory)][string] $Json,
+        [Parameter(Mandatory)][string] $Label
+    )
+
+    # ConvertFrom-Json keeps the last of two identical keys without error, so a repeated riskcode, pathPattern, or
+    # reviewBy could silently replace the reviewed value. JsonDocument keeps every property, so duplicates (compared
+    # case-insensitively, as PowerShell properties are) are rejected here before conversion.
+    try {
+        $document = [System.Text.Json.JsonDocument]::Parse($Json, [System.Text.Json.JsonDocumentOptions]@{ MaxDepth = 64 })
+    }
+    catch {
+        throw "$Label is not valid JSON: $($_.Exception.Message)"
+    }
+
+    try {
+        $pending = [System.Collections.Generic.Stack[object]]::new()
+        $pending.Push([pscustomobject]@{ Element = $document.RootElement; Path = '$' })
+        while ($pending.Count -gt 0) {
+            $current = $pending.Pop()
+            switch ($current.Element.ValueKind) {
+                ([System.Text.Json.JsonValueKind]::Object) {
+                    $seen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+                    foreach ($property in $current.Element.EnumerateObject()) {
+                        $propertyPath = "$($current.Path).$($property.Name)"
+                        if (-not $seen.Add($property.Name)) {
+                            throw "$Label repeats property '$propertyPath'; duplicate JSON keys can replace reviewed values."
+                        }
+
+                        $pending.Push([pscustomobject]@{ Element = $property.Value; Path = $propertyPath })
+                    }
+                }
+                ([System.Text.Json.JsonValueKind]::Array) {
+                    $itemIndex = 0
+                    foreach ($item in $current.Element.EnumerateArray()) {
+                        $pending.Push([pscustomobject]@{ Element = $item; Path = "$($current.Path)[$itemIndex]" })
+                        $itemIndex++
+                    }
+                }
+            }
+        }
+    }
+    finally {
+        $document.Dispose()
+    }
+}
+
 function ConvertTo-DispositionList {
     param(
         [Parameter(Mandatory)][string] $Json,
         [Parameter(Mandatory)][string] $Canary,
         [datetime] $Today = [datetime]::UtcNow.Date
     )
+
+    Assert-UniqueJsonProperty -Json $Json -Label 'Alert dispositions file'
 
     try {
         $document = $Json | ConvertFrom-Json -Depth 16
@@ -251,6 +301,8 @@ function Get-DastGateResult {
     foreach ($disposition in $inForce) {
         $matchCounts[$disposition.Index] = 0
     }
+
+    Assert-UniqueJsonProperty -Json $ReportJson -Label 'ZAP report'
 
     try {
         $report = $ReportJson | ConvertFrom-Json -Depth 64
@@ -506,6 +558,13 @@ if ($SelfTest) {
     Assert-SelfTest ($horizonList.Count -eq 1) 'a disposition due exactly at the review horizon must load.'
     Assert-Rejected { ConvertTo-DispositionList -Json (ConvertTo-DispositionJson @(New-Disposition -ReviewBy '2027-05-28')) -Canary $canary -Today $selfTestToday } 'no more than 180 days' 'a disposition dated past the review horizon must be rejected.'
     Assert-Rejected { ConvertTo-DispositionList -Json (ConvertTo-DispositionJson @(New-Disposition -ReviewBy '2099-01-01')) -Canary $canary -Today $selfTestToday } 'no more than 180 days' 'an effectively permanent disposition must be rejected.'
+
+    $duplicateDisposition = '{"dispositions":[{"pluginId":"10038","target":"plain-sample","pathPattern":"^/sample/decision$","disposition":"acceptable-behavior","rationale":"r","owner":"@o","reviewBy":"2026-12-01","reviewCondition":"c","reviewBy":"2099-01-01"}]}'
+    Assert-Rejected { ConvertTo-DispositionList -Json $duplicateDisposition -Canary $canary -Today $selfTestToday } "repeats property '\$\.dispositions\[0\]\.reviewBy'" 'a duplicated disposition field must be rejected.'
+    Assert-Rejected { ConvertTo-DispositionList -Json '{"dispositions":[],"Dispositions":[]}' -Canary $canary -Today $selfTestToday } 'repeats property' 'a case-variant duplicate top-level field must be rejected.'
+    $duplicateRisk = (New-Report -Alerts @(New-Alert -Plugin '40012' -Risk '3' -Paths @('/sample/decision'))).Replace('"riskcode": "3"', '"riskcode": "3", "riskcode": "0"')
+    Assert-SelfTest ($duplicateRisk.Contains('"riskcode": "0"')) 'the duplicate-riskcode fixture must contain the injected key.'
+    Assert-Rejected { Invoke-Gate -Report $duplicateRisk } 'ZAP report repeats property' 'a High alert hidden by a duplicate riskcode must be rejected.'
 
     $expiredList = ConvertTo-DispositionList -Json (ConvertTo-DispositionJson @(New-Disposition -ReviewBy '2026-11-27')) -Canary $canary -Today $selfTestToday
     $expired = Invoke-Gate -Report (New-Report -Alerts @(New-Alert -Plugin '10038' -Risk '2' -Paths @('/sample/decision'))) -Dispositions $expiredList
