@@ -501,7 +501,11 @@ if ($SelfTest) {
     $hidden = Invoke-Gate -Report (New-Report -Alerts @($uncounted)) -Dispositions $dispositions
     Assert-SelfTest (-not $hidden.Passed) 'instances the count reports but the report omits must stay unsuppressed.'
 
-    $noCanaryReport = (@{ site = @(@{ '@name' = $origin; alerts = @() }) } | ConvertTo-Json -Depth 5)
+    # The canary is excluded only from disposition matching; a Medium alert on the canary URL still counts as unsuppressed.
+    $canaryMedium = Invoke-Gate -Report (New-Report -Alerts @(New-Alert -Plugin '10038' -Risk '2' -Paths @($canary))) -Dispositions $dispositions
+    Assert-SelfTest (-not $canaryMedium.Passed -and $canaryMedium.Violations.Count -eq 1 -and $canaryMedium.Violations[0].Unsuppressed -eq 1) 'a Medium alert on the canary URL must stay unsuppressed.'
+
+    $noCanaryReport =(@{ site = @(@{ '@name' = $origin; alerts = @() }) } | ConvertTo-Json -Depth 5)
     $noCanary = Invoke-Gate -Report $noCanaryReport
     Assert-SelfTest (-not $noCanary.Passed -and -not $noCanary.CanaryDetected) 'a missing canary must fail.'
 

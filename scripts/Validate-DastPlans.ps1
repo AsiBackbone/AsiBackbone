@@ -35,6 +35,15 @@ $script:RequiredExclusions = @{
     )
 }
 
+# Exclusions that apply only to the active scan's context, for routes that are safe to request a few times during
+# discovery but write durable state on every request.
+$script:RequiredActiveExclusions = @{
+    'plain-sample.yaml'      = @(
+        '^${TARGET_URL_REGEX}/sample/decision(?:[/?#].*)?$'
+    )
+    'packaged-template.yaml' = @()
+}
+
 # Canonical job order. Reports and the URL export come last so they capture the active phase.
 $script:JobOrder = @('passiveScan-config', 'requestor', 'spider', 'passiveScan-wait', 'activeScan', 'export', 'report', 'report')
 
@@ -60,7 +69,9 @@ function Get-PlanPolicyErrors {
         [Parameter(Mandatory)]
         [string] $Name,
 
-        [string[]] $RequiredExclusions = @()
+        [string[]] $RequiredExclusions = @(),
+
+        [string[]] $RequiredActiveExclusions = @()
     )
 
     $errors = [System.Collections.Generic.List[string]]::new()
@@ -73,7 +84,7 @@ function Get-PlanPolicyErrors {
         $errors.Add("$Name contains a literal URL; targets must use TARGET_URL.")
     }
 
-    $jobPattern = '(?ms)^[ ]{2}-[ ]+type:[ ]*(?<type>[A-Za-z][A-Za-z0-9-]*)[ ]*(?:#[^\r\n]*)?\r?\n(?<body>.*?)(?=^[ ]{2}-[ ]+type:|^[ ]{2}#|\z)'
+    $jobPattern = '(?ms)^[ ]{2}-[ ]+type:[ ]*(?<type>[A-Za-z][A-Za-z0-9-]*)[ ]*(?:#[^\r\n]*)?\r?\n(?<body>.*?)(?=^[ ]{2}-[ ]+type:|\z)'
     $jobs = @([regex]::Matches($Text, $jobPattern) | ForEach-Object {
         [pscustomobject]@{
             Type = $_.Groups['type'].Value
@@ -93,14 +104,59 @@ function Get-PlanPolicyErrors {
         $errors.Add("$Name jobs must be exactly, in order: $($script:JobOrder -join ', '); found: $($actualOrder -join ', ').")
     }
 
-    $contextMatch = [regex]::Match($Text, '(?m)^[ ]{4}-[ ]+name:[ ]*(?<name>[a-z0-9-]+)[ ]*$')
-    $contextName = if ($contextMatch.Success) { $contextMatch.Groups['name'].Value } else { $null }
-    if ($null -eq $contextName -or [regex]::Matches($Text, '(?m)^[ ]{4}-[ ]+name:').Count -ne 1) {
-        $errors.Add("$Name must define exactly one context.")
+    # Contexts: the discovery context, plus an optional '<name>-active' context that the active scan uses to exclude
+    # routes that write durable state on every request. Each context is anchored to the escaped origin and keeps every
+    # reviewed exclusion.
+    $contextBlocks = @([regex]::Matches(
+            $Text,
+            '(?ms)^[ ]{4}-[ ]+name:[ ]*(?<name>[a-z0-9-]+)[ ]*\r?\n(?<body>.*?)(?=^[ ]{4}-[ ]+name:|^[ ]{2}[A-Za-z]|^[A-Za-z]|\z)') |
+        ForEach-Object { [pscustomobject]@{ Name = $_.Groups['name'].Value; Body = $_.Groups['body'].Value } })
+    $contextName = $null
+    $activeContextName = $null
+    if ($contextBlocks.Count -lt 1 -or $contextBlocks.Count -gt 2 -or
+        [regex]::Matches($Text, '(?m)^[ \t]*-?[ \t]*name:[ \t]*[a-z0-9-]+[ \t]*$').Count -ne $contextBlocks.Count) {
+        $errors.Add("$Name must define one discovery context and at most one '-active' context.")
+    }
+    else {
+        $contextName = $contextBlocks[0].Name
+        if ($contextBlocks.Count -eq 2) {
+            if ($contextBlocks[1].Name -cne "$contextName-active") {
+                $errors.Add("$Name second context must be named '$contextName-active'.")
+            }
+            else {
+                $activeContextName = $contextBlocks[1].Name
+            }
+        }
     }
 
-    if ($Text -notmatch '(?m)^[ ]{8}-[ ]+"\^\$\{TARGET_URL_REGEX\}\(\?:\[/\?#\]\.\*\)\?\$"[ ]*$') {
-        $errors.Add("$Name includePaths must anchor the context to the regex-escaped TARGET_URL_REGEX origin.")
+    if ($RequiredActiveExclusions.Count -gt 0 -and $null -eq $activeContextName) {
+        $errors.Add("$Name must define a '-active' context for its active-scan-only exclusions.")
+    }
+
+    $anchoredInclude = '"^${TARGET_URL_REGEX}(?:[/?#].*)?$"'
+    foreach ($context in $contextBlocks) {
+        $includeSection = [regex]::Match($context.Body, '(?m)^[ ]{6}includePaths:[ ]*\r?\n(?<items>(?:[ ]{8}[^\r\n]*(?:\r?\n|\z))+)')
+        $includeItems = @()
+        if ($includeSection.Success) {
+            $includeItems = @([regex]::Matches($includeSection.Groups['items'].Value, '(?m)^[ ]{8}-[ ]+(?<item>[^\r\n]*?)[ ]*\r?$') |
+                ForEach-Object { $_.Groups['item'].Value })
+        }
+
+        if ($includeItems.Count -ne 1 -or $includeItems[0] -cne $anchoredInclude) {
+            $errors.Add("$Name context $($context.Name) must define exactly one includePaths entry anchoring it to the regex-escaped TARGET_URL_REGEX origin.")
+        }
+
+        $required = @($RequiredExclusions)
+        if ($null -ne $activeContextName -and $context.Name -ceq $activeContextName) {
+            $required += @($RequiredActiveExclusions)
+        }
+
+        foreach ($exclusion in $required) {
+            $line = '(?m)^[ ]{8}-[ ]+"' + [regex]::Escape($exclusion) + '"[ ]*\r?$'
+            if ($context.Body -notmatch $line) {
+                $errors.Add("$Name context $($context.Name) must keep the reviewed exclusion $exclusion.")
+            }
+        }
     }
 
     # TARGET_URL is a literal origin whose dots would be regex wildcards, so path patterns must use TARGET_URL_REGEX.
@@ -108,27 +164,18 @@ function Get-PlanPolicyErrors {
         $errors.Add("$Name include and exclude patterns must use the regex-escaped TARGET_URL_REGEX, not TARGET_URL.")
     }
 
-    $includeCount = 0
-    $includeSection = [regex]::Match($Text, '(?m)^[ ]{6}includePaths:[ ]*\r?\n(?<items>(?:[ ]{8}[^\r\n]*\r?\n)+)')
-    if ($includeSection.Success) {
-        $includeCount = [regex]::Matches($includeSection.Groups['items'].Value, '(?m)^[ ]{8}-[ ]').Count
-    }
-
-    if ($includeCount -ne 1) {
-        $errors.Add("$Name must define exactly one includePaths entry.")
-    }
-
-    foreach ($exclusion in $RequiredExclusions) {
-        $line = '(?m)^[ ]{8}-[ ]+"' + [regex]::Escape($exclusion) + '"[ ]*$'
-        if ($Text -notmatch $line) {
-            $errors.Add("$Name must keep the reviewed exclusion $exclusion.")
-        }
-    }
-
     $passiveConfig = @($jobs | Where-Object Type -EQ 'passiveScan-config')
     if ($passiveConfig.Count -eq 1 -and
         $passiveConfig[0].Body -notmatch '(?m)^[ \t]+scanOnlyInScope:[ \t]*true[ \t]*(?:#.*)?$') {
         $errors.Add("$Name passiveScan-config must set scanOnlyInScope to true.")
+    }
+
+    # A per-rule cap would drop instances from the report that the alert gate evaluates.
+    foreach ($limitedType in @('passiveScan-config', 'activeScan')) {
+        $limitedJobs = @($jobs | Where-Object Type -EQ $limitedType)
+        if ($limitedJobs.Count -eq 1 -and (Get-BoundedValue -Body $limitedJobs[0].Body -Key 'maxAlertsPerRule') -ne 0) {
+            $errors.Add("$Name $limitedType must set maxAlertsPerRule to 0 so every instance reaches the gate.")
+        }
     }
 
     $requestor = @($jobs | Where-Object Type -EQ 'requestor')
@@ -175,12 +222,19 @@ function Get-PlanPolicyErrors {
         $errors.Add("$Name spider must set postForm to false.")
     }
 
+    if ($spider.Count -eq 1 -and $null -ne $contextName -and
+        $spider[0].Body -notmatch "(?m)^[ \t]+context:[ \t]*$([regex]::Escape($contextName))[ \t]*$") {
+        $errors.Add("$Name spider must use the discovery context.")
+    }
+
     $active = @($jobs | Where-Object Type -EQ 'activeScan')
     if ($active.Count -eq 1) {
         $body = $active[0].Body
 
-        if ($null -ne $contextName -and $body -notmatch "(?m)^[ \t]+context:[ \t]*$([regex]::Escape($contextName))[ \t]*$") {
-            $errors.Add("$Name activeScan must target the plan's own context.")
+        $expectedActiveContext = if ($null -ne $activeContextName) { $activeContextName } else { $contextName }
+        if ($null -ne $expectedActiveContext -and
+            $body -notmatch "(?m)^[ \t]+context:[ \t]*$([regex]::Escape($expectedActiveContext))[ \t]*$") {
+            $errors.Add("$Name activeScan must target the plan's own context ($expectedActiveContext).")
         }
 
         foreach ($bound in @(
@@ -280,6 +334,7 @@ jobs:
   - type: passiveScan-config
     parameters:
       scanOnlyInScope: true
+      maxAlertsPerRule: 0
   - type: requestor
     requests:
       - url: "${TARGET_URL}/sample/decision?password=zap-passive-canary"
@@ -301,6 +356,7 @@ jobs:
       addQueryParam: false
       handleAntiCSRFTokens: false
       scanHeadersAllRequests: false
+      maxAlertsPerRule: 0
     policyDefinition:
       defaultStrength: low
       defaultThreshold: "off"
@@ -371,6 +427,40 @@ jobs:
     Test-Rejects ($valid.Replace("      excludePaths:", "        - `".*`"`n      excludePaths:")) 'exactly one includePaths' 'a broad extra include path'
     Test-Rejects ($valid.Replace('source: all', 'source: inscope')) 'export' 'an export limited to scope'
     Test-Rejects ($valid.Replace('scanOnlyInScope: true', 'scanOnlyInScope: false')) 'scanOnlyInScope' 'out-of-scope passive scanning'
+    Test-Rejects ($valid.Replace("      scanOnlyInScope: true`n      maxAlertsPerRule: 0", "      scanOnlyInScope: true`n      maxAlertsPerRule: 1")) 'passiveScan-config must set maxAlertsPerRule' 'a capped passive alert count'
+    Test-Rejects ($valid.Replace("      scanHeadersAllRequests: false`n      maxAlertsPerRule: 0`n", "      scanHeadersAllRequests: false`n")) 'activeScan must set maxAlertsPerRule' 'a missing active alert limit'
+    Test-Rejects ($valid.Replace("        method: GET`n", "        method: GET`n  # a comment does not end the job`n        data: a=b`n")) 'bodies or custom headers' 'a seed body hidden after a comment'
+
+    $activeOnly = '^${TARGET_URL_REGEX}/sample/stateful(?:[/?#].*)?$'
+    $activeContext = @'
+    - name: self-test-active
+      urls:
+        - "${TARGET_URL}/"
+      includePaths:
+        - "^${TARGET_URL_REGEX}(?:[/?#].*)?$"
+      excludePaths:
+        - "^${TARGET_URL_REGEX}/sample/consequential(?:[/?#].*)?$"
+        - "^${TARGET_URL_REGEX}/sample/stateful(?:[/?#].*)?$"
+'@
+    $withActive = $valid.Replace("jobs:", ($activeContext.Replace("`r`n", "`n") + "`njobs:")).Replace(
+        "      context: self-test`n      maxScanDurationInMins",
+        "      context: self-test-active`n      maxScanDurationInMins")
+    $activeErrors = @(Get-PlanPolicyErrors -Text $withActive -Name 'with-active' -RequiredExclusions @($exclusion) -RequiredActiveExclusions @($activeOnly))
+    if ($activeErrors.Count -ne 0) {
+        throw "DAST plan validator self-test rejected the valid active-context fixture: $($activeErrors -join ' | ')"
+    }
+
+    foreach ($case in @(
+            @{ Text = $valid; Expected = "'-active' context"; Message = 'a missing active context' },
+            @{ Text = $withActive.Replace('        - "^${TARGET_URL_REGEX}/sample/stateful(?:[/?#].*)?$"' + "`n", ''); Expected = 'self-test-active must keep'; Message = 'a dropped active-only exclusion' },
+            @{ Text = $withActive.Replace("      context: self-test-active`n      maxScanDurationInMins", "      context: self-test`n      maxScanDurationInMins"); Expected = 'own context'; Message = 'an active scan of the discovery context' },
+            @{ Text = $withActive.Replace('- name: self-test-active', '- name: other'); Expected = 'must be named'; Message = 'a misnamed second context' }
+        )) {
+        $caseErrors = @(Get-PlanPolicyErrors -Text $case.Text -Name 'fixture' -RequiredExclusions @($exclusion) -RequiredActiveExclusions @($activeOnly))
+        if (-not ($caseErrors -match $case.Expected)) {
+            throw "DAST plan validator self-test did not reject $($case.Message). Errors: $($caseErrors -join ' | ')"
+        }
+    }
 
     $spiderDuration = [regex]::new('(?m)^      maxDuration: 1\r?\n')
     Test-Rejects ($spiderDuration.Replace($valid, '', 1)) 'bounded numeric maxDuration' 'a missing job duration'
@@ -397,7 +487,7 @@ foreach ($planName in $requiredPlans) {
     }
 
     $text = Get-Content -Raw -LiteralPath $planPath
-    foreach ($errorMessage in Get-PlanPolicyErrors -Text $text -Name $planName -RequiredExclusions $script:RequiredExclusions[$planName]) {
+    foreach ($errorMessage in Get-PlanPolicyErrors -Text $text -Name $planName -RequiredExclusions $script:RequiredExclusions[$planName] -RequiredActiveExclusions $script:RequiredActiveExclusions[$planName]) {
         $allErrors.Add($errorMessage)
     }
 }

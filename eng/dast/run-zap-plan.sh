@@ -60,7 +60,12 @@ chmod 0777 "$output_dir"
 
 # Plans use TARGET_URL_REGEX in include/exclude patterns so the dots in the
 # already-validated loopback origin match only literal dots.
-target_url_regex="${target_url//./\\.}"
+# sed is used because Bash pattern-substitution quoting differs between versions.
+target_url_regex="$(printf '%s' "$target_url" | sed 's/[.]/\\./g')"
+if [[ ! "$target_url_regex" =~ ^http://127\\\.0\\\.0\\\.1:[0-9]+$ ]]; then
+  echo "Failed to regex-escape the DAST target origin: $target_url_regex" >&2
+  exit 1
+fi
 
 set +e
 docker run --rm \

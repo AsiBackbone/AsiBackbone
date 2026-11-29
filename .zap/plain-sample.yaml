@@ -23,6 +23,17 @@ env:
         # Acknowledgment challenge creation and responses. Creation adds entries to an unbounded in-memory store, so
         # the scanner must never drive it.
         - "^${TARGET_URL_REGEX}/sample/acknowledgments(?:[/?#].*)?$"
+    # The active scan uses this narrower context. /sample/decision evaluates policy, signs, and appends one SQLite and
+    # one in-memory ledger record on every request, so it is analyzed passively but never attacked.
+    - name: plain-sample-active
+      urls:
+        - "${TARGET_URL}/"
+      includePaths:
+        - "^${TARGET_URL_REGEX}(?:[/?#].*)?$"
+      excludePaths:
+        - "^${TARGET_URL_REGEX}/sample/ergonomic(?:[/?#].*)?$"
+        - "^${TARGET_URL_REGEX}/sample/acknowledgments(?:[/?#].*)?$"
+        - "^${TARGET_URL_REGEX}/sample/decision(?:[/?#].*)?$"
   parameters:
     failOnError: true
     failOnWarning: false
@@ -67,12 +78,12 @@ jobs:
     parameters:
       maxDuration: 2
 
-  # Bounded active scan. It attacks only in-context GET URLs that the requestor and spider recorded; the excluded routes
-  # stay excluded. Each attack request against /sample/decision appends one record to the run-scoped SQLite file and
-  # in-memory ledger, which the job deletes afterwards.
+  # Bounded active scan. It attacks only GET URLs in the plain-sample-active context that the requestor and spider
+  # recorded: the read-only audit and ledger lookups, the root redirect, and unknown routes. The stateful decision route
+  # and the consequential routes stay excluded.
   - type: activeScan
     parameters:
-      context: plain-sample
+      context: plain-sample-active
       maxScanDurationInMins: 5
       maxRuleDurationInMins: 1
       threadPerHost: 2
