@@ -139,6 +139,23 @@ function Get-PlanPolicyErrors {
         $errors.Add("$Name must define env parameters at most once.")
     }
 
+    # Plan execution controls. failOnError and continueOnFailure make any job error (for example an active scan that
+    # cannot start) stop the plan with a failing exit code instead of leaving a report that the canary alone would pass.
+    # failOnWarning stays false because the packaged template's spider always warns on its expected 403, and
+    # run-zap-plan.sh accepts only exit 0 or the completed-with-warnings exit 2.
+    $envParameters = [regex]::Match($Text, '(?m)^  parameters:[ ]*\r?\n(?<items>(?:(?:[ ]{4}[^\r\n]*|[ ]*#[^\r\n]*|[ ]*)\r?\n)*)')
+    $envSettings = @()
+    if ($envParameters.Success) {
+        $envSettings = @($envParameters.Groups['items'].Value -split '\r?\n' |
+            Where-Object { $_ -notmatch '^[ ]*(?:#.*)?$' } |
+            ForEach-Object { $_.Trim() -replace '[ \t]+#.*$', '' })
+    }
+
+    $expectedEnvSettings = @('failOnError: true', 'failOnWarning: false', 'continueOnFailure: false', 'progressToStdout: true')
+    if ((@($envSettings | Sort-Object) -join '|') -cne (@($expectedEnvSettings | Sort-Object) -join '|')) {
+        $errors.Add("$Name env parameters must be exactly $($expectedEnvSettings -join ', ') so a failing job fails the plan.")
+    }
+
     $singletonKeys = @(
         'parameters', 'policyDefinition', 'requests', 'context', 'scanOnlyInScope', 'maxAlertsPerRule', 'maxDuration', 'maxDepth',
         'maxChildren', 'threadCount', 'postForm', 'acceptCookies', 'maxScanDurationInMins', 'maxRuleDurationInMins',
@@ -522,6 +539,11 @@ env:
         - "^${TARGET_URL_REGEX}(?:[/?#].*)?$"
       excludePaths:
         - "^${TARGET_URL_REGEX}/sample/consequential(?:[/?#].*)?$"
+  parameters:
+    failOnError: true
+    failOnWarning: false
+    continueOnFailure: false
+    progressToStdout: true
 jobs:
   - type: passiveScan-config
     parameters:
@@ -645,6 +667,10 @@ jobs:
     Test-Rejects ($valid.Replace("      excludePaths:", "        - `".*`"`n      excludePaths:")) 'exactly one includePaths' 'a broad extra include path'
     Test-Rejects ($valid.Replace('source: all', 'source: inscope')) 'export' 'an export limited to scope'
     Test-Rejects ($valid.Replace('scanOnlyInScope: true', 'scanOnlyInScope: false')) 'scanOnlyInScope' 'out-of-scope passive scanning'
+    Test-Rejects ($valid.Replace('    failOnError: true', '    failOnError: false')) 'env parameters must be exactly' 'job errors that do not fail the plan'
+    Test-Rejects ($valid.Replace('    continueOnFailure: false', '    continueOnFailure: true')) 'env parameters must be exactly' 'a plan that continues after a failed job'
+    Test-Rejects ($valid.Replace("    continueOnFailure: false`n", '')) 'env parameters must be exactly' 'a plan relying on the default failure handling'
+    Test-Rejects ($valid.Replace("    progressToStdout: true`n", "    progressToStdout: true`n    continueOnFailure: true`n")) 'env parameters must be exactly|at most once' 'a duplicate failure-handling override'
     Test-Rejects ($valid.Replace("      context: self-test`n      maxScanDurationInMins", "      context: self-test`n      url: `"`${TARGET_URL}/sample/consequential`"`n      maxScanDurationInMins")) "setting 'url' outside its reviewed place" 'an active scan retargeted with url'
     Test-Rejects ($valid.Replace("      postForm: false`n", "      postForm: false`n      parseComments: true`n")) "spider job has setting 'parseComments' outside" 'an unreviewed spider option'
     Test-Rejects ($valid.Replace("      scanOnlyInScope: true`n", "      scanOnlyInScope: true`n      enableTags: true`n")) "setting 'enableTags' outside" 'an unreviewed passive option'
@@ -667,7 +693,7 @@ jobs:
         - "^${TARGET_URL_REGEX}/sample/consequential(?:[/?#].*)?$"
         - "^${TARGET_URL_REGEX}/sample/stateful(?:[/?#].*)?$"
 '@
-    $withActive = $valid.Replace("jobs:", ($activeContext.Replace("`r`n", "`n") + "`njobs:")).Replace(
+    $withActive = $valid.Replace("  parameters:`n    failOnError", ($activeContext.Replace("`r`n", "`n") + "`n  parameters:`n    failOnError")).Replace(
         "      context: self-test`n      maxScanDurationInMins",
         "      context: self-test-active`n      maxScanDurationInMins").Replace('scanOnlyInScope: true', 'scanOnlyInScope: false')
     $activeErrors = @(Get-PlanPolicyErrors -Text $withActive -Name 'with-active' -RequiredExclusions @($exclusion) -RequiredActiveExclusions @($activeOnly))
