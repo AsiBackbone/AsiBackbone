@@ -57,6 +57,8 @@ fi
 output_dir="$repo_root/artifacts/dast/$report_slug"
 mkdir -p "$output_dir"
 chmod 0777 "$output_dir"
+# Never let a previous run's outputs stand in for this scan's results.
+rm -f -- "$output_dir/zap-report.json" "$output_dir/zap-report.html" "$output_dir/zap-urls.txt"
 
 # Plans use TARGET_URL_REGEX in include/exclude patterns so the dots in the
 # already-validated loopback origin match only literal dots.
