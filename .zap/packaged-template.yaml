@@ -66,8 +66,9 @@ jobs:
       maxDuration: 2
 
   # Bounded active scan. It attacks only in-context GET URLs that the requestor and spider recorded; the excluded routes
-  # stay excluded. Governance denies the governed routes, so attack requests change only in-memory receipts that end
-  # with the process.
+  # stay excluded. Governance denies the governed routes with 403, but each denial still appends one receipt to the
+  # unbounded in-memory audit ledger. The 5-minute, 2-thread bound limits that growth, nothing is persisted, and the
+  # ledger is discarded when the job stops the host.
   - type: activeScan
     parameters:
       context: packaged-template

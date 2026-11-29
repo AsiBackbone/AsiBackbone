@@ -35,6 +35,14 @@ if [ "$report_slug" != "plain-sample" ] && [ "$report_slug" != "packaged-templat
   exit 1
 fi
 
+# Each target has exactly one reviewed plan, so a plan can never run under another target's label (and therefore
+# another target's dispositions and reports).
+expected_plan="$repo_root/.zap/$report_slug.yaml"
+if [ "$(realpath -- "$absolute_plan")" != "$(realpath -- "$expected_plan")" ]; then
+  echo "Target $report_slug must use its reviewed plan .zap/$report_slug.yaml, not $plan_path." >&2
+  exit 1
+fi
+
 case "$fail_on_risk" in
   Medium | High) ;;
   *)
