@@ -469,8 +469,9 @@ jobs:
         env:
           TARGET_URL: ${{ steps.start_template.outputs.target_url }}
         run: |
-          # TEMPORARY #986 cleanup proof: delay so the 1-minute step timeout fires during the active scan. Revert before merge.
-          sleep 48
+          # TEMPORARY #986 cleanup proof: hold a running container from the ZAP image in the foreground, as run-zap-plan.sh
+          # does, so the 1-minute step timeout is certain to fire while it runs. Revert before merge.
+          docker run --rm --name asi-backbone-dast-packaged-template --entrypoint sleep "$ZAP_IMAGE" 600
           scan_status=0
           bash eng/dast/run-zap-plan.sh \
             .zap/packaged-template.yaml \
