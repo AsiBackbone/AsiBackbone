@@ -235,7 +235,7 @@ function Test-DocFxMetadata {
 function Test-ContentSecurityPolicyPlacement {
     param([string]$Content, [string]$Name, [System.Collections.Generic.List[string]]$Errors)
 
-    $policyElements = [regex]::Matches($Content, '<meta\s+http-equiv\s*=\s*["'']?Content-Security-Policy', [Text.RegularExpressions.RegexOptions]::IgnoreCase)
+    $policyElements = [regex]::Matches($Content, '<meta\b[^>]*\bhttp-equiv\s*=\s*["'']?Content-Security-Policy\b', [Text.RegularExpressions.RegexOptions]::IgnoreCase)
     if ($policyElements.Count -ne 1) {
         $Errors.Add("$Name must declare exactly one Content-Security-Policy meta element; found $($policyElements.Count).")
     }
@@ -280,7 +280,7 @@ function Test-InlineScriptHashes {
         }
     }
 
-    if ($Content -match '<[^>]+\son[a-z]+\s*=' -or $Content -match '(?i)(?:href|src|action)\s*=\s*["'']?\s*javascript:') {
+    if ($Content -match '(?i)<[^>]+\son[a-z]+\s*=' -or $Content -match '(?i)(?:href|src|action)\s*=\s*["'']?\s*javascript:') {
         $Errors.Add("$Name contains an inline event handler or javascript: URL, which the Content Security Policy blocks.")
     }
 }
@@ -308,11 +308,7 @@ function Test-BuiltSitePolicy {
         $generatorReportDirectories -notcontains $relative.Split('/')[0]
     })
 
-    $apiPages = @($pages | Where-Object { [System.IO.Path]::GetRelativePath($SiteRoot, $_.FullName).Replace('\', '/').StartsWith('api/', [StringComparison]::Ordinal) })
-    if ($apiPages.Count -eq 0) {
-        $Errors.Add('built site has no generated API pages to check for the Content Security Policy.')
-    }
-
+    $checkedApiPages = 0
     foreach ($page in $pages) {
         $relative = [System.IO.Path]::GetRelativePath($SiteRoot, $page.FullName).Replace('\', '/')
         $content = Get-Content -LiteralPath $page.FullName -Raw
@@ -323,8 +319,17 @@ function Test-BuiltSitePolicy {
             continue
         }
 
+        if ($relative.StartsWith('api/', [StringComparison]::Ordinal)) {
+            $checkedApiPages++
+        }
+
         Test-ContentSecurityPolicyPlacement $content "built $relative" $Errors
         Test-InlineScriptHashes $content "built $relative" $Errors
+    }
+
+    # Counted after fragment exclusion, so a site whose api/ folder holds only skipped fragments still fails.
+    if ($checkedApiPages -eq 0) {
+        $Errors.Add('built site has no generated API pages to check for the Content Security Policy.')
     }
 }
 
@@ -500,11 +505,18 @@ function Invoke-SelfTest {
         Set-Content -LiteralPath (Join-Path $root 'coverage/index.html') -Value '<html><script>alert(1)</script></html>' -NoNewline
         Set-Content -LiteralPath (Join-Path $root 'api/toc.html') -Value '<div id="sidetoggle"><input onkeypress="return false;"></div>' -NoNewline
     }
+
+    # Copied before the generated API page is added, so its api/ folder holds only the skipped toc.html fragment.
+    $siteRootApiFragmentOnly = "$siteRootValid-apifragment"
+    Copy-Item -LiteralPath $siteRootValid -Destination $siteRootApiFragmentOnly -Recurse
+
+    Set-Content -LiteralPath (Join-Path $siteRootValid 'api/Type.html') -Value $validPolicyPage -NoNewline
+    Set-Content -LiteralPath (Join-Path $siteRootMissingPolicy 'api/Type.html') -Value $validPolicyPage.Replace($contentSecurityPolicyElement, '') -NoNewline
+
+    # Otherwise valid, so the only defect is a full document named toc.html without the policy.
     $siteRootFullTocPage = "$siteRootValid-tocpage"
     Copy-Item -LiteralPath $siteRootValid -Destination $siteRootFullTocPage -Recurse
     Set-Content -LiteralPath (Join-Path $siteRootFullTocPage 'toc.html') -Value $validPolicyPage.Replace($contentSecurityPolicyElement, '') -NoNewline
-    Set-Content -LiteralPath (Join-Path $siteRootValid 'api/Type.html') -Value $validPolicyPage -NoNewline
-    Set-Content -LiteralPath (Join-Path $siteRootMissingPolicy 'api/Type.html') -Value $validPolicyPage.Replace($contentSecurityPolicyElement, '') -NoNewline
     $reorderedHomepage = (@($requiredHomepageSections[0..2]) + '## Design philosophy' + '## Related projects' + $requiredHomepageContent) -join "`n"
 
     $cases = @(
@@ -556,6 +568,9 @@ function Invoke-SelfTest {
         @{ Name = 'valid built site policy (generator reports excluded)'; Check = { param($e) Test-BuiltSitePolicy $siteRootValid $e }; Pass = $true }
         @{ Name = 'built API page without Content Security Policy'; Check = { param($e) Test-BuiltSitePolicy $siteRootMissingPolicy $e }; Pass = $false }
         @{ Name = 'built full page named toc.html without Content Security Policy'; Check = { param($e) Test-BuiltSitePolicy $siteRootFullTocPage $e }; Pass = $false }
+        @{ Name = 'built site whose api folder holds only a toc fragment'; Check = { param($e) Test-BuiltSitePolicy $siteRootApiFragmentOnly $e }; Pass = $false }
+        @{ Name = 'built page with second policy after another attribute'; Check = { param($e) Test-ContentSecurityPolicyPlacement $validPolicyPage.Replace('<title>', "<meta name=`"x`" http-equiv=`"Content-Security-Policy`" content=`"default-src *`">`n<title>") 'page' $e }; Pass = $false }
+        @{ Name = 'built page with mixed-case event handler'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('<main>', '<main OnClick="x()">') 'page' $e }; Pass = $false }
     )
 
     $failures = [System.Collections.Generic.List[string]]::new()
@@ -568,7 +583,7 @@ function Invoke-SelfTest {
         }
     }
 
-    foreach ($root in @($siteRootValid, $siteRootMissingPolicy, $siteRootFullTocPage)) {
+    foreach ($root in @($siteRootValid, $siteRootMissingPolicy, $siteRootFullTocPage, $siteRootApiFragmentOnly)) {
         Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
     }
 
