@@ -150,6 +150,32 @@ function Get-PlanPolicyErrors {
         }
     }
 
+    # Every job may use only its reviewed settings. An unlisted ZAP option (for example an activeScan 'url', 'user', or
+    # 'policy') could retarget the scan or replace the allowlist without tripping any value check below.
+    $allowedJobKeys = @{
+        'passiveScan-config' = @('parameters', 'scanOnlyInScope', 'maxAlertsPerRule')
+        'requestor'          = @('requests', 'url', 'method')
+        'spider'             = @('parameters', 'context', 'url', 'maxDuration', 'maxDepth', 'maxChildren', 'threadCount', 'acceptCookies', 'postForm')
+        'passiveScan-wait'   = @('parameters', 'maxDuration')
+        'activeScan'         = @(
+            'parameters', 'context', 'maxScanDurationInMins', 'maxRuleDurationInMins', 'threadPerHost', 'addQueryParam',
+            'handleAntiCSRFTokens', 'scanHeadersAllRequests', 'injectPluginIdInHeader', 'maxAlertsPerRule',
+            'policyDefinition', 'defaultStrength', 'defaultThreshold', 'rules', 'id', 'name', 'threshold')
+        'export'             = @('parameters', 'type', 'source', 'fileName')
+        'report'             = @('parameters', 'template', 'reportDir', 'reportFile', 'reportTitle', 'reportDescription', 'displayReport')
+    }
+    foreach ($job in $jobs) {
+        if (-not $allowedJobKeys.ContainsKey($job.Type)) {
+            continue
+        }
+
+        $jobKeyNames = @([regex]::Matches($job.Body, '(?m)^[ \t]+(?:-[ \t]+)?["'']?(?<key>[A-Za-z][A-Za-z0-9_-]*)["'']?[ \t]*:') |
+            ForEach-Object { $_.Groups['key'].Value })
+        foreach ($key in @($jobKeyNames | Where-Object { $allowedJobKeys[$job.Type] -cnotcontains $_ } | Sort-Object -Unique)) {
+            $errors.Add("$Name $($job.Type) job uses unreviewed setting '$key'.")
+        }
+    }
+
     $actualOrder = @($jobs | ForEach-Object Type)
     if (($actualOrder -join ',') -cne ($script:JobOrder -join ',')) {
         $errors.Add("$Name jobs must be exactly, in order: $($script:JobOrder -join ', '); found: $($actualOrder -join ', ').")
@@ -559,6 +585,9 @@ jobs:
     Test-Rejects ($valid.Replace("      excludePaths:", "        - `".*`"`n      excludePaths:")) 'exactly one includePaths' 'a broad extra include path'
     Test-Rejects ($valid.Replace('source: all', 'source: inscope')) 'export' 'an export limited to scope'
     Test-Rejects ($valid.Replace('scanOnlyInScope: true', 'scanOnlyInScope: false')) 'scanOnlyInScope' 'out-of-scope passive scanning'
+    Test-Rejects ($valid.Replace("      context: self-test`n      maxScanDurationInMins", "      context: self-test`n      url: `"`${TARGET_URL}/sample/consequential`"`n      maxScanDurationInMins")) "unreviewed setting 'url'" 'an active scan retargeted with url'
+    Test-Rejects ($valid.Replace("      postForm: false`n", "      postForm: false`n      parseComments: true`n")) "spider job uses unreviewed setting 'parseComments'" 'an unreviewed spider option'
+    Test-Rejects ($valid.Replace("      scanOnlyInScope: true`n", "      scanOnlyInScope: true`n      enableTags: true`n")) "unreviewed setting 'enableTags'" 'an unreviewed passive option'
     Test-Rejects ($valid.Replace("      scanOnlyInScope: true`n      maxAlertsPerRule: 0", "      scanOnlyInScope: true`n      maxAlertsPerRule: 1")) 'passiveScan-config must set maxAlertsPerRule' 'a capped passive alert count'
     Test-Rejects ($valid.Replace("      scanHeadersAllRequests: false`n      maxAlertsPerRule: 0`n", "      scanHeadersAllRequests: false`n")) 'activeScan must set maxAlertsPerRule' 'a missing active alert limit'
     Test-Rejects ($valid.Replace("        method: GET`n", "        method: GET`n  # a comment does not end the job`n        data: a=b`n")) 'bodies or custom headers' 'a seed body hidden after a comment'

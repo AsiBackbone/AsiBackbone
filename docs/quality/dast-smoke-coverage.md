@@ -24,7 +24,7 @@ The `OWASP ZAP DAST smoke` job:
 - pins the official ZAP 2.17 stable image by immutable digest; and
 - stops target processes and removes temporary generated state even when scanning fails, times out, or is cancelled.
 
-`scripts/Validate-DastPlans.ps1` fails if a plan drops a reviewed exclusion or adds an unreviewed one, lets the plain sample's active scan reach `/sample/decision`, pairs an active-only exclusion with in-scope-only passive scanning (or scans out of scope without one), widens or unanchors its scope, introduces a literal URL, references any variable other than `TARGET_URL`, `TARGET_URL_REGEX`, or `REPORT_SLUG`, seeds any request off the target origin, seeds a non-`GET` request, omits the passive-scan canary, submits forms, adds a second or unbounded active scan, enables an unreviewed active rule, or omits the URL export or JSON/HTML reports. Its self-test first proves those unsafe fixtures are rejected.
+`scripts/Validate-DastPlans.ps1` fails if a plan drops a reviewed exclusion or adds an unreviewed one, lets the plain sample's active scan reach `/sample/decision`, pairs an active-only exclusion with in-scope-only passive scanning (or scans out of scope without one), widens or unanchors its scope, introduces a literal URL, references any variable other than `TARGET_URL`, `TARGET_URL_REGEX`, or `REPORT_SLUG`, seeds any request off the target origin, seeds a non-`GET` request, omits the passive-scan canary, submits forms, adds a second or unbounded active scan, enables an unreviewed active rule, uses any job setting outside that job's reviewed list (for example an active-scan `url`, `user`, or named `policy`), or omits the URL export or JSON/HTML reports. Its self-test first proves those unsafe fixtures are rejected.
 
 ## Alert gate
 
