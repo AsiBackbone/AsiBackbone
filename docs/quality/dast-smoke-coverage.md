@@ -16,10 +16,10 @@ The `OWASP ZAP DAST smoke` job:
 - runs only on Linux after `build-test-pack` succeeds, and builds both targets from the current commit's outputs;
 - lets the operating system select ephemeral ports on explicit `127.0.0.1` listeners, with Development configuration and run-scoped SQLite or in-memory state;
 - uses Docker host networking only so ZAP can reach those loopback listeners;
-- accepts only an explicit `http://127.0.0.1:<port>` target and anchors each plan's context to that origin;
+- accepts only an explicit `http://127.0.0.1:<port>` target and anchors each plan's context to that origin, regex-escaped so its dots match only literal dots;
 - mounts the repository read-only into the scanner and grants write access only to the target's report directory;
 - seeds only `GET` requests, never submits forms, and excludes the state-changing demonstration routes (governed `POST` endpoints and the acknowledgment challenge store);
-- runs one active scan per target, limited to 5 minutes overall, 1 minute per rule, and 2 threads, with every rule off except a reviewed allowlist whose requests stay on the scanned origin. Out-of-band rules that would contact an external callback service (for example Log4Shell, Text4Shell, SSRF, and XXE), remote file inclusion, persistent XSS, and time-based or database-specific injection variants stay off;
+- runs one active scan per target, limited to 5 minutes overall, 1 minute per rule, and 2 threads, with every rule off except a reviewed allowlist whose requests stay on the scanned origin. Out-of-band rules that would contact an external callback service (for example Log4Shell, Text4Shell, SSRF, and XXE), remote file inclusion, persistent XSS, and time-based or database-specific injection variants stay off. Server-side code and OS command injection probes also stay off because the targets run unsandboxed on the runner;
 - uses `contents: read` and cannot create or update issues;
 - pins the official ZAP 2.17 stable image by immutable digest; and
 - stops target processes and removes temporary generated state even when scanning fails, times out, or is cancelled.
@@ -48,7 +48,7 @@ Defects are fixed rather than dispositioned. Never widen exclusions, lower the t
 2. **Baseline review.** The report-only baseline (CI run 46195833892) raised one alert: Low rule 10021 (X-Content-Type-Options header missing) on the plain sample's `/` and `/sample/decision`. It was classified as a sample defect and fixed: the sample now sends `X-Content-Type-Options: nosniff` on every response. The packaged template raised no alerts. Seeding the unlinked read-only routes also showed `/sample/ledger/{correlationId}` failing with `500` because SQLite cannot order `DateTimeOffset` columns; the sample now applies the host-owned SQLite conversion the EF Core package documents. No dispositions were needed.
 3. **Bounded active scans** were added for both targets after confirming that every in-scope route is a read-only `GET` whose only effect is a receipt in disposable state.
 4. **Controlled regression proof.** A temporary change made the plain sample's `/` return an HTML page without security headers. The gate failed on the resulting unsuppressed Medium alerts, and the change was then removed. The pull request for #986 records the failing and passing runs. The gate's self-test keeps proving the threshold logic on every run.
-5. **Enforcement.** The job now fails on new unsuppressed Medium or High alerts (`DAST_FAIL_ON_RISK: Medium` in `.github/workflows/ci.yml`).
+5. **Enforcement.** The job now fails on any unsuppressed Medium or High alert, whether or not it appeared in the baseline, (`DAST_FAIL_ON_RISK: Medium` in `.github/workflows/ci.yml`).
 
 ## Triage
 

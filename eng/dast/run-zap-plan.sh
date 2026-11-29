@@ -58,10 +58,15 @@ output_dir="$repo_root/artifacts/dast/$report_slug"
 mkdir -p "$output_dir"
 chmod 0777 "$output_dir"
 
+# Plans use TARGET_URL_REGEX in include/exclude patterns so the dots in the
+# already-validated loopback origin match only literal dots.
+target_url_regex="${target_url//./\\.}"
+
 set +e
 docker run --rm \
   --network host \
   --env TARGET_URL="$target_url" \
+  --env TARGET_URL_REGEX="$target_url_regex" \
   --env REPORT_SLUG="$report_slug" \
   --volume "$repo_root:/zap/wrk:ro" \
   --volume "$output_dir:/zap/wrk/artifacts/dast/$report_slug:rw" \

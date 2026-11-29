@@ -12,16 +12,17 @@ env:
     - name: plain-sample
       urls:
         - "${TARGET_URL}/"
-      # Anchored at both ends so another port or origin that embeds this one can never match.
+      # TARGET_URL_REGEX is the regex-escaped origin, so the dots in 127.0.0.1 are literal. Anchored at both ends so
+      # another port or origin that embeds this one can never match.
       includePaths:
-        - "^${TARGET_URL}(?:[/?#].*)?$"
+        - "^${TARGET_URL_REGEX}(?:[/?#].*)?$"
       excludePaths:
         # Governed POST demonstrations (minimal API and both controllers). They model consequential work, so they are
         # never requested, even though they are POST-only and governance denies them without a grant.
-        - "^${TARGET_URL}/sample/ergonomic(?:[/?#].*)?$"
+        - "^${TARGET_URL_REGEX}/sample/ergonomic(?:[/?#].*)?$"
         # Acknowledgment challenge creation and responses. Creation adds entries to an unbounded in-memory store, so
         # the scanner must never drive it.
-        - "^${TARGET_URL}/sample/acknowledgments(?:[/?#].*)?$"
+        - "^${TARGET_URL_REGEX}/sample/acknowledgments(?:[/?#].*)?$"
   parameters:
     failOnError: true
     failOnWarning: false
@@ -83,7 +84,8 @@ jobs:
     # Allowlist: every rule is off unless listed. Only rules whose requests stay on the scanned origin are listed.
     # Out-of-band rules that make ZAP or the target contact an external callback service (Log4Shell, Text4Shell, SSRF,
     # XXE, out-of-band XSS), remote file inclusion, rules that send state-changing methods, persistent XSS, and
-    # time-based or database-specific injection variants stay off.
+    # time-based or database-specific injection variants stay off. Server-side code (90019) and OS command (90020)
+    # injection also stay off: the target runs unsandboxed on the CI runner, so a successful probe would execute there.
     policyDefinition:
       defaultStrength: low
       defaultThreshold: "off"
@@ -132,12 +134,6 @@ jobs:
           threshold: medium
         - id: 40034
           name: .env Information Leak
-          threshold: medium
-        - id: 90019
-          name: Server Side Code Injection
-          threshold: medium
-        - id: 90020
-          name: Remote OS Command Injection
           threshold: medium
         - id: 90024
           name: Generic Padding Oracle

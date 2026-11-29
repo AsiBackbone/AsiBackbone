@@ -77,7 +77,7 @@ The external consumer smoke test packs the repository projects into local NuGet 
 
 - [DAST Smoke Coverage](dast-smoke-coverage.md)
 
-The DAST smoke job runs checked-in OWASP ZAP Automation Framework plans against the disposable plain ASP.NET Core sample and a host generated from the workflow-produced template package. Each plan seeds read-only routes, runs bounded passive analysis and a time-bounded active scan with a reviewed rule allowlist, and produces short-lived reports. The job fails on scope violations, a missing passive-scan canary, or new unsuppressed Medium or High alerts.
+The DAST smoke job runs checked-in OWASP ZAP Automation Framework plans against the disposable plain ASP.NET Core sample and a host generated from the workflow-produced template package. Each plan seeds read-only routes, runs bounded passive analysis and a time-bounded active scan with a reviewed rule allowlist, and produces short-lived reports. The job fails on scope violations, a missing passive-scan canary, or any unsuppressed Medium or High alert.
 
 ### EF Core Outbox Concurrency Validation
 
