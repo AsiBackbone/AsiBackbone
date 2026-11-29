@@ -139,6 +139,22 @@ function Get-PlanPolicyErrors {
         $errors.Add("$Name must define env parameters at most once.")
     }
 
+    # The plan's skeleton is fixed: top level holds only env then jobs, and env holds only contexts and parameters. ZAP's
+    # env also accepts mappings such as 'proxy' (which would route every scan request through another host) and 'vars'
+    # that no other check inspects.
+    $topLevelLines = @($Text -split '\r?\n' | Where-Object { $_ -match '^[^ #\r\n]' })
+    if ((@($topLevelLines | ForEach-Object { $_.TrimEnd() }) -join '|') -cne 'env:|jobs:') {
+        $errors.Add("$Name top level must contain exactly 'env:' followed by 'jobs:' in block style.")
+    }
+
+    $envSection = [regex]::Match($Text, '(?ms)^env:[ ]*\r?\n(?<body>.*?)(?=^jobs:|\z)')
+    if ($envSection.Success) {
+        $envLines = @($envSection.Groups['body'].Value -split '\r?\n' | Where-Object { $_ -match '^ {0,3}[^ #\r\n]' })
+        if ((@($envLines | ForEach-Object { $_.TrimEnd() }) -join '|') -cne '  contexts:|  parameters:') {
+            $errors.Add("$Name env must contain exactly 'contexts:' followed by 'parameters:' in block style; found: $(@($envLines | ForEach-Object { $_.Trim() }) -join ', ').")
+        }
+    }
+
     # Plan execution controls. failOnError and continueOnFailure make any job error (for example an active scan that
     # cannot start) stop the plan with a failing exit code instead of leaving a report that the canary alone would pass.
     # failOnWarning stays false because the packaged template's spider always warns on its expected 403, and
@@ -688,6 +704,9 @@ jobs:
     Test-Rejects ($valid.Replace("      excludePaths:", "        - `".*`"`n      excludePaths:")) 'exactly one includePaths' 'a broad extra include path'
     Test-Rejects ($valid.Replace('source: all', 'source: inscope')) 'export' 'an export limited to scope'
     Test-Rejects ($valid.Replace('scanOnlyInScope: true', 'scanOnlyInScope: false')) 'scanOnlyInScope' 'out-of-scope passive scanning'
+    Test-Rejects ($valid.Replace("  parameters:`n    failOnError", "  proxy:`n    hostname: proxy.invalid`n    port: 8080`n  parameters:`n    failOnError")) "env must contain exactly 'contexts:' followed by 'parameters:'" 'an env proxy that reroutes scanner traffic'
+    Test-Rejects ($valid.Replace("  parameters:`n    failOnError", "  vars:`n    OTHER: value`n  parameters:`n    failOnError")) "env must contain exactly 'contexts:' followed by 'parameters:'" 'unreviewed env vars'
+    Test-Rejects ($valid.Replace("jobs:`n", "proxy: proxy.invalid`njobs:`n")) "top level must contain exactly 'env:' followed by 'jobs:'" 'an unreviewed top-level key'
     Test-Rejects ($valid.Replace('    failOnError: true', '    failOnError: false')) 'env parameters must be exactly' 'job errors that do not fail the plan'
     Test-Rejects ($valid.Replace('    continueOnFailure: false', '    continueOnFailure: true')) 'env parameters must be exactly' 'a plan that continues after a failed job'
     Test-Rejects ($valid.Replace("    continueOnFailure: false`n", '')) 'env parameters must be exactly' 'a plan relying on the default failure handling'
