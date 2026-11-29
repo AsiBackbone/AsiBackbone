@@ -175,6 +175,28 @@ function Get-PlanPolicyErrors {
                 $errors.Add("$Name context $($context.Name) must keep the reviewed exclusion $exclusion.")
             }
         }
+
+        # Extra exclusions are rejected too: an unreviewed broad pattern could silently empty the active scan while the
+        # canary-based gate still passes.
+        $excludeSection = [regex]::Match($context.Body, '(?m)^[ ]{6}excludePaths:[ ]*\r?\n(?<items>(?:(?:[ ]{8}[^\r\n]*|[ ]*#[^\r\n]*)(?:\r?\n|\z))+)')
+        $excludeItems = @()
+        if ($excludeSection.Success) {
+            $excludeItems = @([regex]::Matches($excludeSection.Groups['items'].Value, '(?m)^[ ]{8}-[ ]+"(?<item>[^"\r\n]*)"[ ]*\r?$') |
+                ForEach-Object { $_.Groups['item'].Value })
+        }
+
+        $excludeEntryCount = if ($excludeSection.Success) { [regex]::Matches($excludeSection.Groups['items'].Value, '(?m)^[ ]{8}-').Count } else { 0 }
+        foreach ($extra in @($excludeItems | Where-Object { $required -cnotcontains $_ })) {
+            $errors.Add("$Name context $($context.Name) has unreviewed exclusion $extra.")
+        }
+
+        if ($excludeEntryCount -ne $excludeItems.Count -or $excludeItems.Count -ne @($excludeItems | Sort-Object -Unique).Count) {
+            $errors.Add("$Name context $($context.Name) excludePaths must be unique, double-quoted, reviewed patterns.")
+        }
+
+        if ($context.Body -match '(?m)^[ ]{6}excludePaths:' -and [regex]::Matches($context.Body, '(?m)^[ ]{6}excludePaths:').Count -ne 1) {
+            $errors.Add("$Name context $($context.Name) must define excludePaths once.")
+        }
     }
 
     # TARGET_URL is a literal origin whose dots would be regex wildcards, so path patterns must use TARGET_URL_REGEX.
@@ -443,6 +465,9 @@ jobs:
     Test-Rejects ($valid.Replace("      urls:`n        - `"`${TARGET_URL}/`"", "      urls:`n        - `"`${TARGET_URL}/`"`n        - evil.invalid/")) 'request seed' 'an extra context seed'
     Test-Rejects ($valid.Replace('/zap/wrk/artifacts/dast/${REPORT_SLUG}/zap-urls.txt', '/zap/wrk/artifacts/dast/${HOME}/zap-urls.txt')) 'unsupported variable' 'an unsupported variable in a path'
     Test-Rejects ($valid.Replace("        - `"$exclusion`"`n", '')) 'reviewed exclusion' 'a dropped exclusion'
+    Test-Rejects ($valid.Replace("        - `"$exclusion`"`n", "        - `"$exclusion`"`n        - `"^`${TARGET_URL_REGEX}/.*`"`n")) 'unreviewed exclusion' 'a broad extra exclusion that empties the active scan'
+    Test-Rejects ($valid.Replace("        - `"$exclusion`"`n", "        - `"$exclusion`"`n        - .*`n")) 'double-quoted' 'an unquoted extra exclusion'
+    Test-Rejects ($valid.Replace("        - `"$exclusion`"`n", "        - `"$exclusion`"`n        - `"$exclusion`"`n")) 'unique' 'a duplicated exclusion'
     Test-Rejects ($valid.Replace('"^${TARGET_URL_REGEX}(?:[/?#].*)?$"', '"${TARGET_URL_REGEX}.*"')) 'anchor' 'an unanchored include path'
     Test-Rejects ($valid.Replace('"^${TARGET_URL_REGEX}(?:[/?#].*)?$"', '"^${TARGET_URL}(?:[/?#].*)?$"')) 'regex-escaped' 'an include path with unescaped origin dots'
     Test-Rejects ($valid.Replace('"^${TARGET_URL_REGEX}/sample/consequential', '"^${TARGET_URL}/sample/consequential')) 'regex-escaped' 'an exclusion with unescaped origin dots'
