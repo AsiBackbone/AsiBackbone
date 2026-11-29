@@ -150,29 +150,60 @@ function Get-PlanPolicyErrors {
         }
     }
 
-    # Every job may use only its reviewed settings. An unlisted ZAP option (for example an activeScan 'url', 'user', or
-    # 'policy') could retarget the scan or replace the allowlist without tripping any value check below.
-    $allowedJobKeys = @{
-        'passiveScan-config' = @('parameters', 'scanOnlyInScope', 'maxAlertsPerRule')
-        'requestor'          = @('requests', 'url', 'method')
-        'spider'             = @('parameters', 'context', 'url', 'maxDuration', 'maxDepth', 'maxChildren', 'threadCount', 'acceptCookies', 'postForm')
-        'passiveScan-wait'   = @('parameters', 'maxDuration')
-        'activeScan'         = @(
-            'parameters', 'context', 'maxScanDurationInMins', 'maxRuleDurationInMins', 'threadPerHost', 'addQueryParam',
-            'handleAntiCSRFTokens', 'scanHeadersAllRequests', 'injectPluginIdInHeader', 'maxAlertsPerRule',
-            'policyDefinition', 'defaultStrength', 'defaultThreshold', 'rules', 'id', 'name', 'threshold')
-        'export'             = @('parameters', 'type', 'source', 'fileName')
-        'report'             = @('parameters', 'template', 'reportDir', 'reportFile', 'reportTitle', 'reportDescription', 'displayReport')
+    # Every job setting must sit at its reviewed place in canonical block-style YAML. A value check that searched the whole
+    # job would otherwise accept a required setting moved somewhere ZAP ignores (for example maxScanDurationInMins under a
+    # rule, leaving the scan unbounded), and an unlisted ZAP option (for example an activeScan 'url', 'user', or 'policy')
+    # could retarget the scan or replace the allowlist without tripping any value check below.
+    $jobSlots = @{
+        'passiveScan-config' = @('parameters', 'parameters.scanOnlyInScope', 'parameters.maxAlertsPerRule')
+        'requestor'          = @('requests', 'requests[].url', 'requests[].method')
+        'spider'             = @('parameters') + @('context', 'url', 'maxDuration', 'maxDepth', 'maxChildren', 'threadCount', 'acceptCookies', 'postForm' | ForEach-Object { "parameters.$_" })
+        'passiveScan-wait'   = @('parameters', 'parameters.maxDuration')
+        'activeScan'         = @('parameters') + @(
+            'context', 'maxScanDurationInMins', 'maxRuleDurationInMins', 'threadPerHost', 'addQueryParam', 'handleAntiCSRFTokens',
+            'scanHeadersAllRequests', 'injectPluginIdInHeader', 'maxAlertsPerRule' | ForEach-Object { "parameters.$_" }) + @(
+            'policyDefinition', 'policyDefinition.defaultStrength', 'policyDefinition.defaultThreshold', 'policyDefinition.rules',
+            'policyDefinition.rules[].id', 'policyDefinition.rules[].name', 'policyDefinition.rules[].threshold')
+        'export'             = @('parameters') + @('type', 'source', 'fileName' | ForEach-Object { "parameters.$_" })
+        'report'             = @('parameters') + @('template', 'reportDir', 'reportFile', 'reportTitle', 'reportDescription', 'displayReport' | ForEach-Object { "parameters.$_" })
     }
     foreach ($job in $jobs) {
-        if (-not $allowedJobKeys.ContainsKey($job.Type)) {
+        if (-not $jobSlots.ContainsKey($job.Type)) {
             continue
         }
 
-        $jobKeyNames = @([regex]::Matches($job.Body, '(?m)^[ \t]+(?:-[ \t]+)?["'']?(?<key>[A-Za-z][A-Za-z0-9_-]*)["'']?[ \t]*:') |
-            ForEach-Object { $_.Groups['key'].Value })
-        foreach ($key in @($jobKeyNames | Where-Object { $allowedJobKeys[$job.Type] -cnotcontains $_ } | Sort-Object -Unique)) {
-            $errors.Add("$Name $($job.Type) job uses unreviewed setting '$key'.")
+        $stack = [System.Collections.Generic.List[object]]::new()
+        foreach ($line in ($job.Body -split '\r?\n')) {
+            if ($line -match '^[ ]*(?:#.*)?$') {
+                continue
+            }
+
+            $lineMatch = [regex]::Match($line, '^(?<indent>[ ]*)(?<dash>-[ ]+)?(?<key>[A-Za-z][A-Za-z0-9]*):(?:[ ]|$)')
+            if (-not $lineMatch.Success) {
+                $errors.Add("$Name $($job.Type) job has a non-canonical line: $($line.Trim())")
+                continue
+            }
+
+            $hasDash = $lineMatch.Groups['dash'].Success
+            $keyIndent = $lineMatch.Groups['indent'].Length + $lineMatch.Groups['dash'].Length
+            while ($stack.Count -gt 0 -and $stack[$stack.Count - 1].Indent -ge $keyIndent) {
+                $stack.RemoveAt($stack.Count - 1)
+            }
+
+            $parent = if ($stack.Count -gt 0) { $stack[$stack.Count - 1] } else { $null }
+            if ($hasDash -and $null -ne $parent) {
+                $parent.IsList = $true
+            }
+
+            $expectedIndent = if ($null -eq $parent) { 4 } elseif ($parent.IsList) { $parent.Indent + 4 } else { $parent.Indent + 2 }
+            $segments = @($stack | ForEach-Object { if ($_.IsList) { "$($_.Name)[]" } else { $_.Name } })
+            $key = $lineMatch.Groups['key'].Value
+            $path = (@($segments) + $key) -join '.'
+            if ($keyIndent -ne $expectedIndent -or ($hasDash -and $null -eq $parent) -or $jobSlots[$job.Type] -cnotcontains $path) {
+                $errors.Add("$Name $($job.Type) job has setting '$key' outside its reviewed place ($path).")
+            }
+
+            $stack.Add([pscustomobject]@{ Indent = $keyIndent; Name = $key; IsList = $false })
         }
     }
 
@@ -333,8 +364,8 @@ function Get-PlanPolicyErrors {
         if ($null -eq $duration) {
             $errors.Add("$Name $boundedType job must define a bounded numeric maxDuration.")
         }
-        elseif ($duration -lt 1 -or $duration -gt 5) {
-            $errors.Add("$Name $boundedType maxDuration must be between 1 and 5 minutes; found $duration.")
+        elseif ($duration -lt 1 -or $duration -gt 2) {
+            $errors.Add("$Name $boundedType maxDuration must be between 1 and 2 minutes; found $duration.")
         }
     }
 
@@ -360,7 +391,7 @@ function Get-PlanPolicyErrors {
 
         foreach ($bound in @(
                 @{ Key = 'maxScanDurationInMins'; Min = 1; Max = 5 },
-                @{ Key = 'maxRuleDurationInMins'; Min = 1; Max = 2 },
+                @{ Key = 'maxRuleDurationInMins'; Min = 1; Max = 1 },
                 @{ Key = 'threadPerHost'; Min = 1; Max = 2 })) {
             $value = Get-BoundedValue -Body $body -Key $bound.Key
             if ($null -eq $value -or $value -lt $bound.Min -or $value -gt $bound.Max) {
@@ -585,9 +616,13 @@ jobs:
     Test-Rejects ($valid.Replace("      excludePaths:", "        - `".*`"`n      excludePaths:")) 'exactly one includePaths' 'a broad extra include path'
     Test-Rejects ($valid.Replace('source: all', 'source: inscope')) 'export' 'an export limited to scope'
     Test-Rejects ($valid.Replace('scanOnlyInScope: true', 'scanOnlyInScope: false')) 'scanOnlyInScope' 'out-of-scope passive scanning'
-    Test-Rejects ($valid.Replace("      context: self-test`n      maxScanDurationInMins", "      context: self-test`n      url: `"`${TARGET_URL}/sample/consequential`"`n      maxScanDurationInMins")) "unreviewed setting 'url'" 'an active scan retargeted with url'
-    Test-Rejects ($valid.Replace("      postForm: false`n", "      postForm: false`n      parseComments: true`n")) "spider job uses unreviewed setting 'parseComments'" 'an unreviewed spider option'
-    Test-Rejects ($valid.Replace("      scanOnlyInScope: true`n", "      scanOnlyInScope: true`n      enableTags: true`n")) "unreviewed setting 'enableTags'" 'an unreviewed passive option'
+    Test-Rejects ($valid.Replace("      context: self-test`n      maxScanDurationInMins", "      context: self-test`n      url: `"`${TARGET_URL}/sample/consequential`"`n      maxScanDurationInMins")) "setting 'url' outside its reviewed place" 'an active scan retargeted with url'
+    Test-Rejects ($valid.Replace("      postForm: false`n", "      postForm: false`n      parseComments: true`n")) "spider job has setting 'parseComments' outside" 'an unreviewed spider option'
+    Test-Rejects ($valid.Replace("      scanOnlyInScope: true`n", "      scanOnlyInScope: true`n      enableTags: true`n")) "setting 'enableTags' outside" 'an unreviewed passive option'
+    Test-Rejects ($valid.Replace("      maxScanDurationInMins: 5`n", '').Replace("        - id: 40012`n", "        - id: 40012`n          maxScanDurationInMins: 5`n")) "setting 'maxScanDurationInMins' outside its reviewed place" 'a scan bound moved under a rule, leaving the scan unbounded'
+    Test-Rejects ($valid.Replace("      addQueryParam: false`n", '').Replace("      defaultStrength: low`n", "      defaultStrength: low`n      addQueryParam: false`n")) "setting 'addQueryParam' outside its reviewed place" 'a safety flag moved into policyDefinition'
+    Test-Rejects ($valid.Replace("      postForm: false`n", "        postForm: false`n")) "outside its reviewed place|non-canonical" 'a spider flag nested at the wrong depth'
+    Test-Rejects ($valid.Replace('maxRuleDurationInMins: 1', 'maxRuleDurationInMins: 2')) 'maxRuleDurationInMins must be between 1 and 1' 'a rule duration above the documented minute'
     Test-Rejects ($valid.Replace("      scanOnlyInScope: true`n      maxAlertsPerRule: 0", "      scanOnlyInScope: true`n      maxAlertsPerRule: 1")) 'passiveScan-config must set maxAlertsPerRule' 'a capped passive alert count'
     Test-Rejects ($valid.Replace("      scanHeadersAllRequests: false`n      maxAlertsPerRule: 0`n", "      scanHeadersAllRequests: false`n")) 'activeScan must set maxAlertsPerRule' 'a missing active alert limit'
     Test-Rejects ($valid.Replace("        method: GET`n", "        method: GET`n  # a comment does not end the job`n        data: a=b`n")) 'bodies or custom headers' 'a seed body hidden after a comment'
@@ -628,7 +663,7 @@ jobs:
     $spiderDuration = [regex]::new('(?m)^      maxDuration: 1\r?\n')
     Test-Rejects ($spiderDuration.Replace($valid, '', 1)) 'bounded numeric maxDuration' 'a missing job duration'
     Test-Rejects ($valid.Replace('maxDuration: 1', 'maxDuration: unlimited')) 'bounded numeric maxDuration' 'a non-numeric job duration'
-    Test-Rejects ($valid.Replace('maxDuration: 1', 'maxDuration: 6')) 'between 1 and 5' 'an excessive job duration'
+    Test-Rejects ($valid.Replace('maxDuration: 1', 'maxDuration: 3')) 'between 1 and 2' 'an excessive job duration'
 
     foreach ($externalUrl in @('https://example.com', 'https://127.0.0.1.evil.example', 'https://127.0.0.1@evil.example')) {
         Test-Rejects ($valid.Replace('${TARGET_URL}', $externalUrl)) 'literal URL' "a literal target $externalUrl"
