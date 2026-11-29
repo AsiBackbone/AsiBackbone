@@ -54,6 +54,8 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
   `https://asibackbone.github.io?x=1` or an explicit `:443` pass while userinfo or lookalike hosts fail.
   `javascript:` values are now checked only in attributes that hold a URL (for example `href`, `src`,
   `formaction`, `data`, `poster` or `xlink:href`), so text such as `data-example="javascript:..."` no longer fails.
+  Content inside `<template>`, `<svg>` or `<math>` no longer counts toward the head, the policy or the theme script,
+  and script URLs are normalized exactly as the URL parser does (a space inside the host stays invalid).
   The fixes came from review of AsiBackbone/ReferenceApplication#202 and follow up #990.
 - The documentation landing-page validator no longer treats `<!--` inside a quoted attribute value as a comment
   opener, which let it skip any later inline script, event handler or second policy element. The same applies to
