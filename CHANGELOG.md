@@ -47,7 +47,9 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
 ### Fixed
 
 - The documentation landing-page validator no longer treats `<!--` inside a quoted attribute value as a comment
-  opener, which let it skip any later inline script, event handler or second policy element. It also now decides which
+  opener, which let it skip any later inline script, event handler or second policy element. The same applies to
+  `<!--` inside text elements such as `<textarea>`, `<title>` and `<style>`, whose content is now read as text, while
+  attributes on their opening tags are still checked. It also now decides which
   `<script>` elements the Content Security Policy governs by the HTML standard's type rules. Data blocks such as
   `text/plain` or `text/template` are skipped. Classic scripts, modules, inline import maps and speculation rules are
   still checked. Types are compared by MIME essence, so `text/javascript; charset=utf-8` is checked too, which is
