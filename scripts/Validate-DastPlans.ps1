@@ -35,12 +35,11 @@ $script:RequiredExclusions = @{
     )
 }
 
-# Exclusions that apply only to the active scan's context, for routes that are safe to request a few times during
-# discovery but write durable state on every request.
+# Exclusions that apply only to an optional '<context>-active' context. None are configured: ZAP treats a path excluded
+# by any context as out of scope, so an active-only exclusion also removes that path's passive analysis (PR #988, run
+# 46223212222). Only add one for a route that must never be scanned at all.
 $script:RequiredActiveExclusions = @{
-    'plain-sample.yaml'      = @(
-        '^${TARGET_URL_REGEX}/sample/decision(?:[/?#].*)?$'
-    )
+    'plain-sample.yaml'      = @()
     'packaged-template.yaml' = @()
 }
 
