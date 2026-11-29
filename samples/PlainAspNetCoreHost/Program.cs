@@ -75,11 +75,7 @@ app.Use(static (context, next) =>
 // pass requireEndpointRoutingRegistered: true to turn that ordering requirement into a startup failure.
 app.UseAsiBackboneEndpointGovernance();
 
-// TEMPORARY controlled DAST regression for #986 stage 4: an HTML page without CSP or anti-framing headers.
-// This commit is reverted after CI proves the alert gate fails on it.
-app.MapGet("/", () => Results.Content(
-    "<!doctype html><html><head><title>DAST regression</title></head><body><a href=\"/sample/decision\">decision</a></body></html>",
-    "text/html"));
+app.MapGet("/", () => Results.Redirect("/sample/decision"));
 
 app.MapPost("/sample/ergonomic/minimal", () => Results.Ok(new
 {
