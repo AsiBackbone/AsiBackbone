@@ -52,6 +52,11 @@ function Get-BoundedValue {
         [Parameter(Mandatory)][string] $Key
     )
 
+    # ZAP's YAML loader lets a later duplicate key override an earlier one, so a repeated key is never a valid bound.
+    if ([regex]::Matches($Body, "(?m)^[ \t]+$([regex]::Escape($Key))[ \t]*:").Count -gt 1) {
+        return -1
+    }
+
     $match = [regex]::Match($Body, "(?m)^[ \t]+$([regex]::Escape($Key)):[ \t]*(?<value>[0-9]+)[ \t]*(?:#.*)?$")
     if (-not $match.Success) {
         return $null
@@ -114,6 +119,32 @@ function Get-PlanPolicyErrors {
     $exportTypeCount = @($jobs | Where-Object { $_.Type -eq 'export' -and $_.Body -match '(?m)^[ ]{6}type:[ ]*url[ ]*$' }).Count
     if ($typeDeclarationCount -ne $jobs.Count + $exportTypeCount) {
         $errors.Add("$Name must express every job as a canonical block-style type declaration.")
+    }
+
+    # ZAP's YAML loader lets a later duplicate key override an earlier one, so a checked setting must appear only once.
+    foreach ($topKey in @('^env:', '^jobs:', '^  contexts:')) {
+        if ([regex]::Matches($Text, "(?m)$topKey").Count -ne 1) {
+            $errors.Add("$Name must define $($topKey.TrimStart('^').Trim()) exactly once.")
+        }
+    }
+
+    if ([regex]::Matches($Text, '(?m)^  parameters:').Count -gt 1) {
+        $errors.Add("$Name must define env parameters at most once.")
+    }
+
+    $singletonKeys = @(
+        'parameters', 'policyDefinition', 'requests', 'context', 'scanOnlyInScope', 'maxAlertsPerRule', 'maxDuration', 'maxDepth',
+        'maxChildren', 'threadCount', 'postForm', 'acceptCookies', 'maxScanDurationInMins', 'maxRuleDurationInMins',
+        'threadPerHost', 'delayInMs', 'addQueryParam', 'handleAntiCSRFTokens', 'scanHeadersAllRequests',
+        'injectPluginIdInHeader', 'defaultStrength', 'defaultThreshold', 'rules', 'source', 'fileName', 'template',
+        'reportDir', 'reportFile'
+    )
+    foreach ($job in $jobs) {
+        foreach ($key in $singletonKeys) {
+            if ([regex]::Matches($job.Body, "(?m)^[ \t]+[`"']?$key[`"']?[ \t]*:").Count -gt 1) {
+                $errors.Add("$Name $($job.Type) job repeats '$key'; duplicate YAML keys can override checked values.")
+            }
+        }
     }
 
     $actualOrder = @($jobs | ForEach-Object Type)
@@ -296,11 +327,30 @@ function Get-PlanPolicyErrors {
             $errors.Add("$Name activeScan must use its inline policyDefinition and no user.")
         }
 
-        if ($body -notmatch '(?m)^[ \t]+defaultThreshold:[ \t]*"off"[ \t]*(?:#.*)?$') {
+        # ZAP reads the allowlist only from the job's own policyDefinition mapping, so require that exact structure: the
+        # job holds only 'parameters' and then 'policyDefinition', whose defaultThreshold and rules sit directly inside it.
+        $jobKeys = @([regex]::Matches($body, '(?m)^[ ]{4}(?<key>[^ #\r\n][^:\r\n]*):') | ForEach-Object { $_.Groups['key'].Value })
+        if (($jobKeys -join ',') -cne 'parameters,policyDefinition') {
+            $errors.Add("$Name activeScan must contain exactly 'parameters' followed by 'policyDefinition'; found: $($jobKeys -join ', ').")
+        }
+
+        $policyStart = [regex]::Match($body, '(?m)^[ ]{4}policyDefinition:[ ]*\r?$')
+        $policyBody = if ($policyStart.Success) { $body.Substring($policyStart.Index) } else { '' }
+        $parameterBody = if ($policyStart.Success) { $body.Substring(0, $policyStart.Index) } else { $body }
+        if ($parameterBody -match '(?m)^[^#\r\n]*\b(?:defaultThreshold|defaultStrength|rules|id)[ \t]*:') {
+            $errors.Add("$Name activeScan policy settings must be inside policyDefinition.")
+        }
+
+        $policyKeys = @([regex]::Matches($policyBody, '(?m)^[ ]{6}(?<key>[^ #\r\n][^:\r\n]*):') | ForEach-Object { $_.Groups['key'].Value })
+        if (@($policyKeys | Sort-Object) -join ',' -cne 'defaultStrength,defaultThreshold,rules') {
+            $errors.Add("$Name activeScan policyDefinition must contain exactly defaultStrength, defaultThreshold, and rules.")
+        }
+
+        if ($policyBody -notmatch '(?m)^[ ]{6}defaultThreshold:[ ]*"off"[ \t]*(?:#.*)?\r?$') {
             $errors.Add("$Name activeScan policyDefinition must set defaultThreshold to `"off`" so only allowlisted rules run.")
         }
 
-        $ruleIds = @([regex]::Matches($body, '(?m)^[ \t]+-[ \t]+id:[ \t]*(?<id>\S+)[ \t]*$') | ForEach-Object { $_.Groups['id'].Value })
+        $ruleIds = @([regex]::Matches($policyBody, '(?m)^[ ]{8}-[ ]+id:[ ]*(?<id>\S+)[ \t]*\r?$') | ForEach-Object { $_.Groups['id'].Value })
         if ($ruleIds.Count -eq 0) {
             $errors.Add("$Name activeScan must list its allowlisted rules.")
         }
@@ -442,6 +492,13 @@ jobs:
     Test-Rejects ($valid + "`n  - type: `"activeScan`"") 'canonical block-style' 'an escaped job type'
     Test-Rejects ($valid.Replace('defaultThreshold: "off"', 'defaultThreshold: medium')) 'defaultThreshold' 'an active policy that enables every rule'
     Test-Rejects ($valid.Replace('defaultThreshold: "off"', 'defaultThreshold: off')) 'defaultThreshold' 'an unquoted off threshold that YAML reads as false'
+    Test-Rejects ($valid.Replace("      maxScanDurationInMins: 5`n", "      maxScanDurationInMins: 5`n      maxScanDurationInMins: 30`n")) 'repeats .maxScanDurationInMins.|maxScanDurationInMins must be' 'a duplicate unbounded scan duration'
+    Test-Rejects ($valid.Replace("      addQueryParam: false`n", "      addQueryParam: false`n      addQueryParam: true`n")) "repeats 'addQueryParam'" 'a duplicate unsafe flag'
+    Test-Rejects ($valid.Replace("      defaultThreshold: `"off`"`n", "      defaultThreshold: `"off`"`n      defaultThreshold: medium`n")) "repeats 'defaultThreshold'" 'a duplicate default threshold'
+    Test-Rejects ($valid.Replace("    policyDefinition:`n", '').Replace("      defaultStrength: low`n", "      defaultStrength: low`n")) "exactly 'parameters' followed by 'policyDefinition'|inside policyDefinition" 'policy settings moved under parameters'
+    Test-Rejects ($valid.Replace("    policyDefinition:`n      defaultStrength: low`n      defaultThreshold: `"off`"`n      rules:`n        - id: 40012`n          threshold: medium`n", '')) "exactly 'parameters' followed by 'policyDefinition'" 'a missing policyDefinition'
+    Test-Rejects ($valid.Replace("      rules:`n", "      other:`n        rules:`n")) 'exactly defaultStrength, defaultThreshold, and rules|allowlisted rules' 'rules nested away from policyDefinition'
+    Test-Rejects ($valid.Replace("jobs:`n", "jobs:`n  - type: passiveScan-config`njobs:`n")) 'jobs exactly once|exactly, in order' 'a duplicate jobs list'
     foreach ($rule in @('40043', '40047', '40046', '90023', '7', '40014', '90019', '90020', '90035')) {
         Test-Rejects ($valid.Replace('- id: 40012', "- id: $rule")) "unreviewed rule $rule" "unreviewed active rule $rule"
     }
