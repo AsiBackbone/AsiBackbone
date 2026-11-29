@@ -23,9 +23,19 @@ env:
         # Acknowledgment challenge creation and responses. Creation adds entries to an unbounded in-memory store, so
         # the scanner must never drive it.
         - "^${TARGET_URL_REGEX}/sample/acknowledgments(?:[/?#].*)?$"
-    # /sample/decision stays in this single context on purpose. ZAP treats a path excluded by any context as out of
-    # scope, so a separate active-only context that excluded it also silently removed its passive analysis and the
-    # canary (PR #988, run 46223212222). Its per-request write goes to the run-scoped SQLite file and in-memory ledger.
+    # The active scan uses this narrower context. /sample/decision evaluates policy, signs, and appends one SQLite and
+    # one in-memory ledger record on every request, so it is never attacked. ZAP treats a path excluded by any context
+    # as out of scope, so passiveScan-config sets scanOnlyInScope to false to keep the route's passive analysis and the
+    # canary (PR #988, run 46223212222). The alert gate still fails on any requested URL outside the loopback origin.
+    - name: plain-sample-active
+      urls:
+        - "${TARGET_URL}/"
+      includePaths:
+        - "^${TARGET_URL_REGEX}(?:[/?#].*)?$"
+      excludePaths:
+        - "^${TARGET_URL_REGEX}/sample/ergonomic(?:[/?#].*)?$"
+        - "^${TARGET_URL_REGEX}/sample/acknowledgments(?:[/?#].*)?$"
+        - "^${TARGET_URL_REGEX}/sample/decision(?:[/?#].*)?$"
   parameters:
     failOnError: true
     failOnWarning: false
@@ -35,7 +45,9 @@ env:
 jobs:
   - type: passiveScan-config
     parameters:
-      scanOnlyInScope: true
+      # false because the active-only exclusion above makes /sample/decision out of scope for the whole session. Only
+      # loopback URLs are requested, and the alert gate fails on any other origin in the report or URL export.
+      scanOnlyInScope: false
       # 0 = unlimited, so the gate sees every instance.
       maxAlertsPerRule: 0
 
@@ -70,12 +82,11 @@ jobs:
     parameters:
       maxDuration: 2
 
-  # Bounded active scan. It attacks only in-context GET URLs that the requestor and spider recorded; the excluded routes
-  # stay excluded. Each attack request against /sample/decision appends one record to the run-scoped SQLite file and
-  # in-memory ledger, bounded by the 5-minute, 2-thread limit, and the job deletes that state afterwards.
+  # Bounded active scan. It attacks only GET URLs in the plain-sample-active context that the requestor and spider
+  # recorded, so the excluded routes and the stateful /sample/decision route are never attacked.
   - type: activeScan
     parameters:
-      context: plain-sample
+      context: plain-sample-active
       maxScanDurationInMins: 5
       maxRuleDurationInMins: 1
       threadPerHost: 2

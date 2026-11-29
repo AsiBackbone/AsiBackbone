@@ -35,11 +35,14 @@ $script:RequiredExclusions = @{
     )
 }
 
-# Exclusions that apply only to an optional '<context>-active' context. None are configured: ZAP treats a path excluded
-# by any context as out of scope, so an active-only exclusion also removes that path's passive analysis (PR #988, run
-# 46223212222). Only add one for a route that must never be scanned at all.
+# Exclusions that apply only to the '<context>-active' context, for routes that are safe to request during discovery but
+# write state on every request, so they must never be attacked. ZAP treats a path excluded by any context as out of
+# scope for the whole session, so a plan with an active-only context must set scanOnlyInScope to false or that route
+# loses its passive analysis and the canary (PR #988, run 46223212222).
 $script:RequiredActiveExclusions = @{
-    'plain-sample.yaml'      = @()
+    'plain-sample.yaml'      = @(
+        '^${TARGET_URL_REGEX}/sample/decision(?:[/?#].*)?$'
+    )
     'packaged-template.yaml' = @()
 }
 
@@ -252,10 +255,14 @@ function Get-PlanPolicyErrors {
         $errors.Add("$Name include and exclude patterns must use the regex-escaped TARGET_URL_REGEX, not TARGET_URL.")
     }
 
+    # Passive scanning stays in scope unless an active-only context exists. That context's exclusions make their routes
+    # out of scope for the whole session, so only then must passive scanning include out-of-scope messages to keep
+    # those routes' passive analysis and the canary. The alert gate still fails on any non-loopback URL.
     $passiveConfig = @($jobs | Where-Object Type -EQ 'passiveScan-config')
+    $expectedScanOnlyInScope = if ($null -ne $activeContextName) { 'false' } else { 'true' }
     if ($passiveConfig.Count -eq 1 -and
-        $passiveConfig[0].Body -notmatch '(?m)^[ \t]+scanOnlyInScope:[ \t]*true[ \t]*(?:#.*)?$') {
-        $errors.Add("$Name passiveScan-config must set scanOnlyInScope to true.")
+        $passiveConfig[0].Body -notmatch "(?m)^[ \t]+scanOnlyInScope:[ \t]*$expectedScanOnlyInScope[ \t]*(?:#.*)?$") {
+        $errors.Add("$Name passiveScan-config must set scanOnlyInScope to $expectedScanOnlyInScope.")
     }
 
     # A per-rule cap would drop instances from the report that the alert gate evaluates.
@@ -569,7 +576,7 @@ jobs:
 '@
     $withActive = $valid.Replace("jobs:", ($activeContext.Replace("`r`n", "`n") + "`njobs:")).Replace(
         "      context: self-test`n      maxScanDurationInMins",
-        "      context: self-test-active`n      maxScanDurationInMins")
+        "      context: self-test-active`n      maxScanDurationInMins").Replace('scanOnlyInScope: true', 'scanOnlyInScope: false')
     $activeErrors = @(Get-PlanPolicyErrors -Text $withActive -Name 'with-active' -RequiredExclusions @($exclusion) -RequiredActiveExclusions @($activeOnly))
     if ($activeErrors.Count -ne 0) {
         throw "DAST plan validator self-test rejected the valid active-context fixture: $($activeErrors -join ' | ')"
@@ -579,7 +586,9 @@ jobs:
             @{ Text = $valid; Expected = "'-active' context"; Message = 'a missing active context' },
             @{ Text = $withActive.Replace('        - "^${TARGET_URL_REGEX}/sample/stateful(?:[/?#].*)?$"' + "`n", ''); Expected = 'self-test-active must keep'; Message = 'a dropped active-only exclusion' },
             @{ Text = $withActive.Replace("      context: self-test-active`n      maxScanDurationInMins", "      context: self-test`n      maxScanDurationInMins"); Expected = 'own context'; Message = 'an active scan of the discovery context' },
-            @{ Text = $withActive.Replace('- name: self-test-active', '- name: other'); Expected = 'must be named'; Message = 'a misnamed second context' }
+            @{ Text = $withActive.Replace('- name: self-test-active', '- name: other'); Expected = 'must be named'; Message = 'a misnamed second context' },
+            @{ Text = $withActive.Replace('scanOnlyInScope: false', 'scanOnlyInScope: true'); Expected = 'scanOnlyInScope to false'; Message = 'an active-only exclusion that silently drops passive analysis' },
+            @{ Text = $withActive.Replace("        - `"$exclusion`"`n        - `"$activeOnly`"", "        - `"$activeOnly`""); Expected = 'self-test-active must keep the reviewed exclusion'; Message = 'an active context that drops a shared exclusion' }
         )) {
         $caseErrors = @(Get-PlanPolicyErrors -Text $case.Text -Name 'fixture' -RequiredExclusions @($exclusion) -RequiredActiveExclusions @($activeOnly))
         if (-not ($caseErrors -match $case.Expected)) {
