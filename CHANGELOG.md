@@ -17,9 +17,33 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
   CI on scope violations, a missing canary, or unsuppressed Medium or High alerts, honoring only narrow, dated,
   reviewed dispositions. The plain sample's stateful `/sample/decision` route is analyzed passively but never
   attacked. The plan validator now enforces the active-scan bounds, allowlist, and reviewed exclusions (#986).
+- Hardened the DAST plan validator (`scripts/Validate-DastPlans.ps1`) so a plan edit cannot weaken the scan while CI
+  stays green (#986):
+  - the plan skeleton is fixed (top level `env` then `jobs`; `env` holds only `contexts` and `parameters`), so no
+    `proxy` or `vars` mapping can reroute or reparameterize the scanner;
+  - every setting must sit at its reviewed place in canonical block-style YAML, duplicate keys are rejected, and
+    unlisted ZAP options such as an active-scan `url`, `user`, or named `policy` are refused;
+  - failure handling is pinned (`failOnError: true`, `continueOnFailure: false`), so any job error fails the plan;
+  - every reviewed active rule must stay listed with a `low` or `medium` threshold, the default threshold stays
+    `"off"`, and the active-scan strength must be `low`;
+  - durations match the documented limits (5 minutes per active scan, 1 minute per rule, 2 minutes for the spider and
+    passive-scan wait), and the spider must bound depth, children, and threads and refuse cookies;
+  - contexts and the spider start only at the origin root, and requestor seeds may not reach a reviewed exclusion or
+    exceed 8 URLs.
+- Hardened the DAST alert gate (`scripts/Test-DastAlertGate.ps1`): it rejects reports or disposition files that repeat
+  a JSON property, and dispositions may be dated at most 180 days ahead so none is permanent in practice (#986).
+- Hardened the DAST job runtime (#986):
+  - `eng/dast/run-zap-plan.sh` runs each target only with its own plan (`.zap/<target>.yaml`) and accepts only the
+    `Medium` threshold;
+  - the scanner container is capped at 4 GB of memory with no swap, 2 CPUs, and 1,024 processes;
+  - both targets run under a 512 MiB .NET heap ceiling, and each scan step fails if its target exited during the scan.
 
 ### Fixed
 
+- A timed-out or cancelled DAST scan step left the ZAP scanner container running, because GitHub stops only the
+  `docker run` client. `run-zap-plan.sh` now names each scanner container per target and the unconditional cleanup
+  step removes it, failing if it remains. Forced target-crash, step-timeout, and cancellation runs confirmed that no
+  target process, scanner container, or temporary state is left behind (#986).
 - The plain ASP.NET Core sample now sends `X-Content-Type-Options: nosniff` on every response, and its SQLite
   `DbContext` stores `DateTimeOffset` values as sortable binary so `GET /sample/ledger/{correlationId}` no longer fails
   with `500`. Both defects were found by the DAST baseline. Delete an existing local `asi-backbone-sample.db` so the

@@ -76,10 +76,17 @@ if [[ ! "$target_url_regex" =~ ^http://127\\\.0\\\.0\\\.1:[0-9]+$ ]]; then
   exit 1
 fi
 
+# A fixed per-target name lets the workflow's unconditional cleanup remove the container even when this step is timed
+# out or cancelled: that kills the docker client, but the daemon keeps the container running (proved in #986's
+# close-out run 46262555001). A stale container from an earlier attempt is removed first.
+container_name="asi-backbone-dast-$report_slug"
+docker rm --force "$container_name" > /dev/null 2>&1 || true
+
 set +e
 # Resource ceilings for the scanner container, so a misbehaving scan cannot exhaust the runner while the job timeout
 # runs out. The plans' own duration and thread bounds remain the primary limit.
 docker run --rm \
+  --name "$container_name" \
   --memory 4g \
   --memory-swap 4g \
   --cpus 2 \
