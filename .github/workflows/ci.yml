@@ -523,6 +523,18 @@ jobs:
         run: |
           rm -rf -- "$DAST_TEMP_ROOT" "$RUNNER_TEMP/asi-backbone-dast-template"
 
+          # A timed-out or cancelled scan step kills only the docker client; the scanner container keeps running until
+          # it is removed here by the fixed name run-zap-plan.sh gives it.
+          cleanup_status=0
+          for container_name in asi-backbone-dast-plain-sample asi-backbone-dast-packaged-template; do
+            docker rm --force "$container_name" > /dev/null 2>&1 || true
+            if docker container inspect "$container_name" > /dev/null 2>&1; then
+              echo "::error::DAST scanner container $container_name is still present after cleanup."
+              cleanup_status=1
+            fi
+          done
+          exit "$cleanup_status"
+
       # TEMPORARY #986 cleanup proof: report anything the DAST job left behind. Revert before merge.
       - name: Report DAST leftovers (temporary proof)
         if: always()
