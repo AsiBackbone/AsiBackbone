@@ -24,7 +24,7 @@ The `OWASP ZAP DAST smoke` job:
 - pins the official ZAP 2.17 stable image by immutable digest; and
 - stops target processes and removes temporary generated state even when scanning fails, times out, or is cancelled.
 
-`scripts/Validate-DastPlans.ps1` fails if a plan drops a reviewed exclusion, widens or unanchors its scope, introduces a literal URL, seeds a non-`GET` request, omits the passive-scan canary, submits forms, adds a second or unbounded active scan, enables an unreviewed active rule, or omits the URL export or JSON/HTML reports. Its self-test first proves those unsafe fixtures are rejected.
+`scripts/Validate-DastPlans.ps1` fails if a plan drops a reviewed exclusion, widens or unanchors its scope, introduces a literal URL, references any variable other than `TARGET_URL`, `TARGET_URL_REGEX`, or `REPORT_SLUG`, seeds any request off the target origin, seeds a non-`GET` request, omits the passive-scan canary, submits forms, adds a second or unbounded active scan, enables an unreviewed active rule, or omits the URL export or JSON/HTML reports. Its self-test first proves those unsafe fixtures are rejected.
 
 ## Alert gate
 

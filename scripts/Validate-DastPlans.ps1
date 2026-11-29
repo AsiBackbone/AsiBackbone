@@ -84,6 +84,24 @@ function Get-PlanPolicyErrors {
         $errors.Add("$Name contains a literal URL; targets must use TARGET_URL.")
     }
 
+    # Only the variables run-zap-plan.sh supplies may appear, so no other environment value can name a target.
+    foreach ($variable in @([regex]::Matches($Text, '\$\{(?<name>[^}]*)\}') | ForEach-Object { $_.Groups['name'].Value } | Sort-Object -Unique)) {
+        if (@('TARGET_URL', 'TARGET_URL_REGEX', 'REPORT_SLUG') -cnotcontains $variable) {
+            $errors.Add("$Name references unsupported variable `${$variable}; only TARGET_URL, TARGET_URL_REGEX, and REPORT_SLUG are allowed.")
+        }
+    }
+
+    # Every request seed (context urls, spider url, requestor urls) must be on the target origin.
+    $contextSeeds = @([regex]::Matches($Text, '(?m)^[ ]{6}urls:[ ]*\r?\n(?<items>(?:[ ]{8}-[^\r\n]*\r?\n)+)') | ForEach-Object {
+        [regex]::Matches($_.Groups['items'].Value, '(?m)^[ ]{8}-[ ]+(?<url>[^\r\n]*?)[ ]*\r?$') | ForEach-Object { $_.Groups['url'].Value.Trim('"', "'") }
+    })
+    $urlKeys = @([regex]::Matches($Text, '(?m)^[^#\r\n]*\burls?[ \t]*:[ \t]*(?<value>[^\r\n]*?)[ \t]*\r?$') | ForEach-Object { $_.Groups['value'].Value.Trim('"', "'") })
+    foreach ($seed in @($contextSeeds) + @($urlKeys | Where-Object { $_ -ne '' })) {
+        if (-not $seed.StartsWith('${TARGET_URL}/', [StringComparison]::Ordinal)) {
+            $errors.Add("$Name request seed '$seed' must start with `${TARGET_URL}/.")
+        }
+    }
+
     $jobPattern = '(?ms)^[ ]{2}-[ ]+type:[ ]*(?<type>[A-Za-z][A-Za-z0-9-]*)[ ]*(?:#[^\r\n]*)?\r?\n(?<body>.*?)(?=^[ ]{2}-[ ]+type:|\z)'
     $jobs = @([regex]::Matches($Text, $jobPattern) | ForEach-Object {
         [pscustomobject]@{
@@ -420,6 +438,10 @@ jobs:
     Test-Rejects ($valid.Replace('?password=zap-passive-canary', '')) 'passive-scan canary' 'a missing canary'
     Test-Rejects ($valid.Replace('- url: "${TARGET_URL}/', '- url: "${OTHER_URL}/')) 'start with' 'a seed outside TARGET_URL'
     Test-Rejects ($valid.Replace('postForm: false', 'postForm: true')) 'postForm' 'spider form submission'
+    Test-Rejects ($valid.Replace("      context: self-test`n      maxDuration: 1", "      context: self-test`n      url: `"`${EVIL_URL}/`"`n      maxDuration: 1")) 'unsupported variable' 'a spider seeded from another variable'
+    Test-Rejects ($valid.Replace("      context: self-test`n      maxDuration: 1", "      context: self-test`n      url: evil.invalid:80/`n      maxDuration: 1")) 'request seed' 'a spider seeded with a schemeless host'
+    Test-Rejects ($valid.Replace("      urls:`n        - `"`${TARGET_URL}/`"", "      urls:`n        - `"`${TARGET_URL}/`"`n        - evil.invalid/")) 'request seed' 'an extra context seed'
+    Test-Rejects ($valid.Replace('/zap/wrk/artifacts/dast/${REPORT_SLUG}/zap-urls.txt', '/zap/wrk/artifacts/dast/${HOME}/zap-urls.txt')) 'unsupported variable' 'an unsupported variable in a path'
     Test-Rejects ($valid.Replace("        - `"$exclusion`"`n", '')) 'reviewed exclusion' 'a dropped exclusion'
     Test-Rejects ($valid.Replace('"^${TARGET_URL_REGEX}(?:[/?#].*)?$"', '"${TARGET_URL_REGEX}.*"')) 'anchor' 'an unanchored include path'
     Test-Rejects ($valid.Replace('"^${TARGET_URL_REGEX}(?:[/?#].*)?$"', '"^${TARGET_URL}(?:[/?#].*)?$"')) 'regex-escaped' 'an include path with unescaped origin dots'
