@@ -113,6 +113,14 @@ function Get-PlanPolicyErrors {
         }
     }
 
+    # Contexts and the spider start only at the origin root; deeper starting points are reserved for the requestor, whose
+    # seeds are checked against the reviewed exclusions below.
+    foreach ($seed in $contextSeeds) {
+        if ($seed -cne '${TARGET_URL}/') {
+            $errors.Add("$Name context URL '$seed' must be exactly `${TARGET_URL}/.")
+        }
+    }
+
     $jobPattern = '(?ms)^[ ]{2}-[ ]+type:[ ]*(?<type>[A-Za-z][A-Za-z0-9-]*)[ ]*(?:#[^\r\n]*)?\r?\n(?<body>.*?)(?=^[ ]{2}-[ ]+type:|\z)'
     $jobs = @([regex]::Matches($Text, $jobPattern) | ForEach-Object {
         [pscustomobject]@{
@@ -386,6 +394,27 @@ function Get-PlanPolicyErrors {
             $errors.Add("$Name requestor must send the passive-scan canary $($script:CanaryRequest).")
         }
 
+        if ($urls.Count -gt 8) {
+            $errors.Add("$Name requestor may seed at most 8 URLs; found $($urls.Count).")
+        }
+
+        # The requestor sends its URLs whether or not a context excludes them, so no seed may reach a reviewed exclusion.
+        # Evaluate each seed against each exclusion with a synthetic loopback origin substituted for both variables.
+        $probeOrigin = 'http://127.0.0.1:1'
+        foreach ($url in $urls) {
+            if (-not $url.StartsWith('${TARGET_URL}/', [StringComparison]::Ordinal)) {
+                continue
+            }
+
+            $probeUrl = $probeOrigin + $url.Substring('${TARGET_URL}'.Length)
+            foreach ($exclusion in $RequiredExclusions) {
+                $exclusionRegex = $exclusion.Replace('${TARGET_URL_REGEX}', [regex]::Escape($probeOrigin))
+                if ([regex]::IsMatch($probeUrl, $exclusionRegex)) {
+                    $errors.Add("$Name requestor seed $url reaches the reviewed exclusion $exclusion.")
+                }
+            }
+        }
+
         if ($requestor[0].Body -match '(?m)^[ \t]+(?:data|headers|httpVersion):') {
             $errors.Add("$Name requestor must not send bodies or custom headers.")
         }
@@ -426,6 +455,14 @@ function Get-PlanPolicyErrors {
 
     if ($spider.Count -eq 1 -and $spider[0].Body -notmatch '(?m)^[ \t]+postForm:[ \t]*false[ \t]*(?:#.*)?$') {
         $errors.Add("$Name spider must set postForm to false.")
+    }
+
+    if ($spider.Count -eq 1) {
+        foreach ($spiderUrl in @([regex]::Matches($spider[0].Body, '(?m)^[ \t]+url:[ \t]*(?<url>[^\r\n]*?)[ \t]*\r?$') | ForEach-Object { $_.Groups['url'].Value.Trim('"', "'") })) {
+            if ($spiderUrl -cne '${TARGET_URL}/') {
+                $errors.Add("$Name spider url '$spiderUrl' must be exactly `${TARGET_URL}/.")
+            }
+        }
     }
 
     if ($spider.Count -eq 1 -and $null -ne $contextName -and
@@ -484,6 +521,12 @@ function Get-PlanPolicyErrors {
 
         if ($policyBody -notmatch '(?m)^[ ]{6}defaultThreshold:[ ]*"off"[ \t]*(?:#.*)?\r?$') {
             $errors.Add("$Name activeScan policyDefinition must set defaultThreshold to `"off`" so only allowlisted rules run.")
+        }
+
+        # Strength sets how many attack requests each rule sends; the reviewed bound is low. Per-rule strength is not an
+        # allowed rule setting, so this default applies to every rule.
+        if ($policyBody -notmatch '(?m)^[ ]{6}defaultStrength:[ ]*low[ \t]*(?:#.*)?\r?$') {
+            $errors.Add("$Name activeScan policyDefinition must set defaultStrength to low.")
         }
 
         $ruleIds = @([regex]::Matches($policyBody, '(?m)^[ ]{8}-[ ]+id:[ ]*(?<id>\S+)[ \t]*\r?$') | ForEach-Object { $_.Groups['id'].Value })
@@ -707,6 +750,13 @@ jobs:
     Test-Rejects ($valid.Replace("  parameters:`n    failOnError", "  proxy:`n    hostname: proxy.invalid`n    port: 8080`n  parameters:`n    failOnError")) "env must contain exactly 'contexts:' followed by 'parameters:'" 'an env proxy that reroutes scanner traffic'
     Test-Rejects ($valid.Replace("  parameters:`n    failOnError", "  vars:`n    OTHER: value`n  parameters:`n    failOnError")) "env must contain exactly 'contexts:' followed by 'parameters:'" 'unreviewed env vars'
     Test-Rejects ($valid.Replace("jobs:`n", "proxy: proxy.invalid`njobs:`n")) "top level must contain exactly 'env:' followed by 'jobs:'" 'an unreviewed top-level key'
+    Test-Rejects ($valid.Replace('defaultStrength: low', 'defaultStrength: insane')) 'defaultStrength to low' 'an insane-strength active scan'
+    Test-Rejects ($valid.Replace('defaultStrength: low', 'defaultStrength: "high"')) 'defaultStrength to low' 'a quoted high-strength active scan'
+    Test-Rejects ($valid.Replace("        method: GET`n", "        method: GET`n      - url: `"`${TARGET_URL}/sample/consequential/execute`"`n        method: GET`n")) 'reaches the reviewed exclusion' 'a requestor seed on an excluded route'
+    Test-Rejects ($valid.Replace("        method: GET`n", "        method: GET`n      - url: `"`${TARGET_URL}/sample/consequential?x=1`"`n        method: GET`n")) 'reaches the reviewed exclusion' 'a requestor seed with a query on an excluded route'
+    Test-Rejects ($valid.Replace("        method: GET`n", ("        method: GET`n" + ((1..8 | ForEach-Object { "      - url: `"`${TARGET_URL}/seed$_`"`n        method: GET`n" }) -join '')))) 'at most 8 URLs' 'an oversized seed list'
+    Test-Rejects ($valid.Replace('        - "${TARGET_URL}/"', '        - "${TARGET_URL}/sample/consequential"')) 'context URL' 'a context seeded on an excluded route'
+    Test-Rejects ($valid.Replace("      context: self-test`n      maxDuration: 1", "      context: self-test`n      url: `"`${TARGET_URL}/sample/consequential`"`n      maxDuration: 1")) 'spider url' 'a spider started on an excluded route'
     Test-Rejects ($valid.Replace('    failOnError: true', '    failOnError: false')) 'env parameters must be exactly' 'job errors that do not fail the plan'
     Test-Rejects ($valid.Replace('    continueOnFailure: false', '    continueOnFailure: true')) 'env parameters must be exactly' 'a plan that continues after a failed job'
     Test-Rejects ($valid.Replace("    continueOnFailure: false`n", '')) 'env parameters must be exactly' 'a plan relying on the default failure handling'
