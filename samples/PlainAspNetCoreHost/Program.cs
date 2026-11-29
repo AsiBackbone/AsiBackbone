@@ -14,6 +14,7 @@ using AsiBackbone.Signing.LocalDevelopment;
 using AsiBackbone.Storage.InMemory.Audit;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Microsoft.Extensions.Options;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
@@ -60,6 +61,14 @@ await using (AsyncServiceScope scope = app.Services.CreateAsyncScope())
     PlainHostAsiBackboneDbContext dbContext = scope.ServiceProvider.GetRequiredService<PlainHostAsiBackboneDbContext>();
     _ = await dbContext.Database.EnsureCreatedAsync().ConfigureAwait(false);
 }
+
+// Response security headers are host-owned. The sample opts every response, including governance denials, out of
+// browser MIME sniffing; the OWASP ZAP DAST baseline reported the header missing (rule 10021, #986).
+app.Use(static (context, next) =>
+{
+    context.Response.Headers.XContentTypeOptions = "nosniff";
+    return next(context);
+});
 
 // Endpoint governance reads the selected endpoint, so it must run after routing. This host relies on
 // WebApplication inserting UseRouting at the front of the pipeline; a host that calls UseRouting itself can
@@ -261,6 +270,18 @@ app.Run();
 
 internal sealed class PlainHostAsiBackboneDbContext(DbContextOptions<PlainHostAsiBackboneDbContext> options) : DbContext(options)
 {
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        base.ConfigureConventions(configurationBuilder);
+
+        // SQLite cannot order or range-compare DateTimeOffset columns, so this SQLite host stores them as sortable
+        // binary values. Provider-specific conversions are host-owned; without this, the ledger lookup at
+        // /sample/ledger/{correlationId} failed with 500 (found by the OWASP ZAP DAST seed requests, #986).
+        _ = configurationBuilder
+            .Properties<DateTimeOffset>()
+            .HaveConversion<DateTimeOffsetToBinaryConverter>();
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

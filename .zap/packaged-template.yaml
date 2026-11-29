@@ -1,27 +1,54 @@
+# OWASP ZAP Automation Framework plan for the disposable asibackbone-webapi CI target (#986).
+#
+# Boundary: the only authorized target is the host that the dast-smoke CI job generates from the AsiBackbone.Templates
+# package produced by the same workflow run and starts on an ephemeral 127.0.0.1 port with in-memory state only.
+# TARGET_URL is that loopback origin; run-zap-plan.sh rejects anything else. Never point this plan at a shared or real
+# deployment. The scaffold registers no authentication scheme, so its governed endpoints deny with 403 by design.
+#
+# Discovery and passive analysis come first, then a strictly time-bounded active scan with an allowlisted rule set. The
+# plan only produces reports. scripts/Test-DastAlertGate.ps1 enforces the scope guard, the passive-scan canary, and the
+# alert gate (unsuppressed Medium or High alerts fail CI). scripts/Validate-DastPlans.ps1 enforces this plan's shape.
 env:
   contexts:
     - name: packaged-template
       urls:
-        - "${TARGET_URL}"
+        - "${TARGET_URL}/"
+      # TARGET_URL_REGEX is the regex-escaped origin, so the dots in 127.0.0.1 are literal. Anchored at both ends so
+      # another port or origin that embeds this one can never match.
       includePaths:
-        - "${TARGET_URL}.*"
+        - "^${TARGET_URL_REGEX}(?:[/?#].*)?$"
       excludePaths:
-        # The initial baseline is passive. Keep the state-changing demonstration
-        # routes out of scope so later active work requires an explicit review.
-        - "${TARGET_URL}/sample/minimal/execute.*"
-        - "${TARGET_URL}/sample/controller/execute.*"
+        # Governed POST demonstrations (minimal API and controller). They model consequential work, so they are never
+        # requested, even though they are POST-only and governance denies them without a grant.
+        - "^${TARGET_URL_REGEX}/sample/minimal(?:[/?#].*)?$"
+        - "^${TARGET_URL_REGEX}/sample/controller(?:[/?#].*)?$"
   parameters:
     failOnError: true
     failOnWarning: false
     continueOnFailure: false
     progressToStdout: true
-    maxDuration: 300
 
 jobs:
   - type: passiveScan-config
     parameters:
       scanOnlyInScope: true
-      maxAlertsPerRule: 20
+      # 0 = unlimited, so the gate sees every instance.
+      maxAlertsPerRule: 0
+
+  # Seed read-only GET routes that nothing links to. Governance denies them with 403 and records at most one in-memory
+  # receipt per request.
+  - type: requestor
+    requests:
+      # Passive-scan canary: rule 10024 (Information Disclosure - Sensitive Information in URL) always flags this
+      # synthetic parameter. The gate fails if the alert is missing, so a passive scanner that silently did nothing can
+      # never pass as a clean result. The endpoint ignores the parameter and denies the request.
+      - url: "${TARGET_URL}/sample/decision?password=zap-passive-canary"
+        method: GET
+      - url: "${TARGET_URL}/sample/audit/zap-seed-correlation"
+        method: GET
+      # Error handling for an unknown route.
+      - url: "${TARGET_URL}/zap-not-found"
+        method: GET
 
   - type: spider
     parameters:
@@ -30,19 +57,102 @@ jobs:
       maxDuration: 2
       maxDepth: 5
       maxChildren: 20
+      threadCount: 2
       acceptCookies: false
+      postForm: false
 
   - type: passiveScan-wait
     parameters:
       maxDuration: 2
+
+  # Bounded active scan. It attacks only in-context GET URLs that the requestor and spider recorded; the excluded routes
+  # stay excluded. Governance denies the governed routes with 403, but each denial still appends one receipt to the
+  # unbounded in-memory audit ledger. The 5-minute, 2-thread bound and the CI job's 512 MiB heap ceiling limit that
+  # growth, nothing is persisted, and the ledger is discarded when the job stops the host.
+  - type: activeScan
+    parameters:
+      context: packaged-template
+      maxScanDurationInMins: 5
+      maxRuleDurationInMins: 1
+      threadPerHost: 2
+      addQueryParam: false
+      handleAntiCSRFTokens: false
+      scanHeadersAllRequests: false
+      injectPluginIdInHeader: true
+      maxAlertsPerRule: 0
+    # Allowlist: every rule is off unless listed. Only rules whose requests stay on the scanned origin are listed.
+    # Out-of-band rules that make ZAP or the target contact an external callback service (Log4Shell, Text4Shell, SSRF,
+    # XXE, out-of-band XSS), remote file inclusion, rules that send state-changing methods, persistent XSS, and
+    # time-based or database-specific injection variants stay off. Server-side code (90019), OS command (90020),
+    # and template (90035) injection also stay off: the target runs unsandboxed on the CI runner, so a successful probe
+    # could execute there.
+    policyDefinition:
+      defaultStrength: low
+      defaultThreshold: "off"
+      rules:
+        - id: 0
+          name: Directory Browsing
+          threshold: medium
+        - id: 6
+          name: Path Traversal
+          threshold: medium
+        - id: 10045
+          name: Source Code Disclosure - /WEB-INF Folder
+          threshold: medium
+        - id: 20019
+          name: External Redirect
+          threshold: medium
+        - id: 30001
+          name: Buffer Overflow
+          threshold: medium
+        - id: 30002
+          name: Format String Error
+          threshold: medium
+        - id: 40003
+          name: CRLF Injection
+          threshold: medium
+        - id: 40008
+          name: Parameter Tampering
+          threshold: medium
+        - id: 40009
+          name: Server Side Include
+          threshold: medium
+        - id: 40012
+          name: Cross Site Scripting (Reflected)
+          threshold: medium
+        - id: 40018
+          name: SQL Injection
+          threshold: medium
+        - id: 40028
+          name: ELMAH Information Leak
+          threshold: medium
+        - id: 40029
+          name: Trace.axd Information Leak
+          threshold: medium
+        - id: 40032
+          name: .htaccess Information Leak
+          threshold: medium
+        - id: 40034
+          name: .env Information Leak
+          threshold: medium
+        - id: 90024
+          name: Generic Padding Oracle
+          threshold: medium
+
+  # Every URL in the session, in or out of scope. The gate uses it to prove that only the loopback origin was requested.
+  - type: export
+    parameters:
+      type: url
+      source: all
+      fileName: "/zap/wrk/artifacts/dast/${REPORT_SLUG}/zap-urls.txt"
 
   - type: report
     parameters:
       template: traditional-json
       reportDir: "/zap/wrk/artifacts/dast/${REPORT_SLUG}"
       reportFile: zap-report.json
-      reportTitle: AsiBackbone packaged web-template DAST baseline
-      reportDescription: Passive, report-only scan of a disposable host generated from the workflow package.
+      reportTitle: AsiBackbone packaged web-template DAST smoke
+      reportDescription: Bounded passive and allowlisted active scan of a disposable host generated from the workflow package.
       displayReport: false
 
   - type: report
@@ -50,6 +160,6 @@ jobs:
       template: traditional-html
       reportDir: "/zap/wrk/artifacts/dast/${REPORT_SLUG}"
       reportFile: zap-report.html
-      reportTitle: AsiBackbone packaged web-template DAST baseline
-      reportDescription: Passive, report-only scan of a disposable host generated from the workflow package.
+      reportTitle: AsiBackbone packaged web-template DAST smoke
+      reportDescription: Bounded passive and allowlisted active scan of a disposable host generated from the workflow package.
       displayReport: false

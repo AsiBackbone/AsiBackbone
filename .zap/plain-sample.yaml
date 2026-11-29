@@ -1,27 +1,71 @@
+# OWASP ZAP Automation Framework plan for the disposable samples/PlainAspNetCoreHost CI target (#986).
+#
+# Boundary: the only authorized target is the plain sample that the dast-smoke CI job builds from the current commit and
+# starts on an ephemeral 127.0.0.1 port with a run-scoped SQLite file and in-memory ledger. TARGET_URL is that loopback
+# origin; run-zap-plan.sh rejects anything else. Never point this plan at a shared or real deployment.
+#
+# Discovery and passive analysis come first, then a strictly time-bounded active scan with an allowlisted rule set. The
+# plan only produces reports. scripts/Test-DastAlertGate.ps1 enforces the scope guard, the passive-scan canary, and the
+# alert gate (unsuppressed Medium or High alerts fail CI). scripts/Validate-DastPlans.ps1 enforces this plan's shape.
 env:
   contexts:
     - name: plain-sample
       urls:
-        - "${TARGET_URL}"
+        - "${TARGET_URL}/"
+      # TARGET_URL_REGEX is the regex-escaped origin, so the dots in 127.0.0.1 are literal. Anchored at both ends so
+      # another port or origin that embeds this one can never match.
       includePaths:
-        - "${TARGET_URL}.*"
+        - "^${TARGET_URL_REGEX}(?:[/?#].*)?$"
       excludePaths:
-        # These routes are state-changing and are excluded now so a future active
-        # phase cannot inherit a broad scope accidentally.
-        - "${TARGET_URL}/sample/ergonomic/.*"
-        - "${TARGET_URL}/sample/acknowledgments/respond.*"
+        # Governed POST demonstrations (minimal API and both controllers). They model consequential work, so they are
+        # never requested, even though they are POST-only and governance denies them without a grant.
+        - "^${TARGET_URL_REGEX}/sample/ergonomic(?:[/?#].*)?$"
+        # Acknowledgment challenge creation and responses. Creation adds entries to an unbounded in-memory store, so
+        # the scanner must never drive it.
+        - "^${TARGET_URL_REGEX}/sample/acknowledgments(?:[/?#].*)?$"
+    # The active scan uses this narrower context. /sample/decision evaluates policy, signs, and appends one SQLite and
+    # one in-memory ledger record on every request, so it is never attacked. ZAP treats a path excluded by any context
+    # as out of scope, so passiveScan-config sets scanOnlyInScope to false to keep the route's passive analysis and the
+    # canary (PR #988, run 46223212222). The alert gate still fails on any requested URL outside the loopback origin.
+    - name: plain-sample-active
+      urls:
+        - "${TARGET_URL}/"
+      includePaths:
+        - "^${TARGET_URL_REGEX}(?:[/?#].*)?$"
+      excludePaths:
+        - "^${TARGET_URL_REGEX}/sample/ergonomic(?:[/?#].*)?$"
+        - "^${TARGET_URL_REGEX}/sample/acknowledgments(?:[/?#].*)?$"
+        - "^${TARGET_URL_REGEX}/sample/decision(?:[/?#].*)?$"
   parameters:
     failOnError: true
     failOnWarning: false
     continueOnFailure: false
     progressToStdout: true
-    maxDuration: 300
 
 jobs:
   - type: passiveScan-config
     parameters:
-      scanOnlyInScope: true
-      maxAlertsPerRule: 20
+      # false because the active-only exclusion above makes /sample/decision out of scope for the whole session. Only
+      # loopback URLs are requested, and the alert gate fails on any other origin in the report or URL export.
+      scanOnlyInScope: false
+      # 0 = unlimited, so the gate sees every instance.
+      maxAlertsPerRule: 0
+
+  # Seed read-only GET routes that nothing links to. Each request writes at most one audit record to disposable state.
+  - type: requestor
+    requests:
+      # Passive-scan canary: rule 10024 (Information Disclosure - Sensitive Information in URL) always flags this
+      # synthetic parameter. The gate fails if the alert is missing, so a passive scanner that silently did nothing can
+      # never pass as a clean result. The endpoint ignores the parameter.
+      - url: "${TARGET_URL}/sample/decision?password=zap-passive-canary"
+        method: GET
+      - url: "${TARGET_URL}/sample/audit/zap-seed-correlation"
+        method: GET
+      - url: "${TARGET_URL}/sample/ledger/zap-seed-correlation"
+        method: GET
+      # Error handling for an unknown route.
+      - url: "${TARGET_URL}/zap-not-found"
+        method: GET
 
   - type: spider
     parameters:
@@ -30,19 +74,100 @@ jobs:
       maxDuration: 2
       maxDepth: 5
       maxChildren: 20
+      threadCount: 2
       acceptCookies: false
+      postForm: false
 
   - type: passiveScan-wait
     parameters:
       maxDuration: 2
+
+  # Bounded active scan. It attacks only GET URLs in the plain-sample-active context that the requestor and spider
+  # recorded, so the excluded routes and the stateful /sample/decision route are never attacked.
+  - type: activeScan
+    parameters:
+      context: plain-sample-active
+      maxScanDurationInMins: 5
+      maxRuleDurationInMins: 1
+      threadPerHost: 2
+      addQueryParam: false
+      handleAntiCSRFTokens: false
+      scanHeadersAllRequests: false
+      injectPluginIdInHeader: true
+      maxAlertsPerRule: 0
+    # Allowlist: every rule is off unless listed. Only rules whose requests stay on the scanned origin are listed.
+    # Out-of-band rules that make ZAP or the target contact an external callback service (Log4Shell, Text4Shell, SSRF,
+    # XXE, out-of-band XSS), remote file inclusion, rules that send state-changing methods, persistent XSS, and
+    # time-based or database-specific injection variants stay off. Server-side code (90019), OS command (90020),
+    # and template (90035) injection also stay off: the target runs unsandboxed on the CI runner, so a successful probe
+    # could execute there.
+    policyDefinition:
+      defaultStrength: low
+      defaultThreshold: "off"
+      rules:
+        - id: 0
+          name: Directory Browsing
+          threshold: medium
+        - id: 6
+          name: Path Traversal
+          threshold: medium
+        - id: 10045
+          name: Source Code Disclosure - /WEB-INF Folder
+          threshold: medium
+        - id: 20019
+          name: External Redirect
+          threshold: medium
+        - id: 30001
+          name: Buffer Overflow
+          threshold: medium
+        - id: 30002
+          name: Format String Error
+          threshold: medium
+        - id: 40003
+          name: CRLF Injection
+          threshold: medium
+        - id: 40008
+          name: Parameter Tampering
+          threshold: medium
+        - id: 40009
+          name: Server Side Include
+          threshold: medium
+        - id: 40012
+          name: Cross Site Scripting (Reflected)
+          threshold: medium
+        - id: 40018
+          name: SQL Injection
+          threshold: medium
+        - id: 40028
+          name: ELMAH Information Leak
+          threshold: medium
+        - id: 40029
+          name: Trace.axd Information Leak
+          threshold: medium
+        - id: 40032
+          name: .htaccess Information Leak
+          threshold: medium
+        - id: 40034
+          name: .env Information Leak
+          threshold: medium
+        - id: 90024
+          name: Generic Padding Oracle
+          threshold: medium
+
+  # Every URL in the session, in or out of scope. The gate uses it to prove that only the loopback origin was requested.
+  - type: export
+    parameters:
+      type: url
+      source: all
+      fileName: "/zap/wrk/artifacts/dast/${REPORT_SLUG}/zap-urls.txt"
 
   - type: report
     parameters:
       template: traditional-json
       reportDir: "/zap/wrk/artifacts/dast/${REPORT_SLUG}"
       reportFile: zap-report.json
-      reportTitle: AsiBackbone Plain ASP.NET Core sample DAST baseline
-      reportDescription: Passive, report-only scan of the disposable loopback sample host.
+      reportTitle: AsiBackbone Plain ASP.NET Core sample DAST smoke
+      reportDescription: Bounded passive and allowlisted active scan of the disposable loopback sample host.
       displayReport: false
 
   - type: report
@@ -50,6 +175,6 @@ jobs:
       template: traditional-html
       reportDir: "/zap/wrk/artifacts/dast/${REPORT_SLUG}"
       reportFile: zap-report.html
-      reportTitle: AsiBackbone Plain ASP.NET Core sample DAST baseline
-      reportDescription: Passive, report-only scan of the disposable loopback sample host.
+      reportTitle: AsiBackbone Plain ASP.NET Core sample DAST smoke
+      reportDescription: Bounded passive and allowlisted active scan of the disposable loopback sample host.
       displayReport: false
