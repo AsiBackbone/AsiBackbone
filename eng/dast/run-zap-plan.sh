@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [ "$#" -ne 4 ]; then
-  echo "Usage: $0 <plan-path> <target-url> <report-slug> <zaproxy-image@sha256:digest>" >&2
+if [ "$#" -ne 5 ]; then
+  echo "Usage: $0 <plan-path> <target-url> <report-slug> <zaproxy-image@sha256:digest> <fail-on-risk>" >&2
   exit 2
 fi
 
@@ -11,6 +11,7 @@ plan_path="$1"
 target_url="$2"
 report_slug="$3"
 zap_image="$4"
+fail_on_risk="$5"
 
 if [[ "$plan_path" = /* ]]; then
   absolute_plan="$plan_path"
@@ -28,10 +29,19 @@ if [[ ! "$target_url" =~ ^http://127\.0\.0\.1:[0-9]+$ ]]; then
   exit 1
 fi
 
-if [[ ! "$report_slug" =~ ^[a-z0-9-]+$ ]]; then
-  echo "Report slug contains unsupported characters: $report_slug" >&2
+# The report slug doubles as the disposition target name, so only the two reviewed targets are accepted.
+if [ "$report_slug" != "plain-sample" ] && [ "$report_slug" != "packaged-template" ]; then
+  echo "Report slug must name a reviewed DAST target: $report_slug" >&2
   exit 1
 fi
+
+case "$fail_on_risk" in
+  Medium | High) ;;
+  *)
+    echo "Alert gate threshold must be Medium or High: $fail_on_risk" >&2
+    exit 1
+    ;;
+esac
 
 if [[ ! "$zap_image" =~ ^ghcr\.io/zaproxy/zaproxy:stable@sha256:[a-f0-9]{64}$ ]]; then
   echo "ZAP image must be the digest-pinned official stable GHCR image." >&2
@@ -60,8 +70,8 @@ docker run --rm \
 zap_exit=$?
 set -e
 
-# Automation Framework exit 2 means the report-only plan completed with
-# warnings. Preserve those findings in the reports without making them a gate.
+# Automation Framework exit 2 means the plan completed with warnings. Alerts are
+# evaluated by the reviewed gate below rather than by ZAP's own exit status.
 if [ "$zap_exit" -ne 0 ] && [ "$zap_exit" -ne 2 ]; then
   echo "ZAP failed with exit code $zap_exit." >&2
   exit "$zap_exit"
@@ -69,42 +79,18 @@ fi
 
 json_report="$output_dir/zap-report.json"
 html_report="$output_dir/zap-report.html"
-if [ ! -s "$json_report" ] || [ ! -s "$html_report" ]; then
-  echo "ZAP did not produce both required reports in $output_dir." >&2
+url_list="$output_dir/zap-urls.txt"
+if [ ! -s "$json_report" ] || [ ! -s "$html_report" ] || [ ! -s "$url_list" ]; then
+  echo "ZAP did not produce the JSON report, HTML report, and URL export in $output_dir." >&2
   exit 1
 fi
 
-site_count="$(jq '.site | length' "$json_report")"
-unexpected_origins="$(jq -r --arg target "$target_url" \
-  '.site[]? | select(."@name" != $target) | ."@name"' "$json_report")"
-if [ "$site_count" -ne 1 ] || [ -n "$unexpected_origins" ]; then
-  echo "ZAP report contains a missing or unauthorized site origin." >&2
-  jq -r '.site[]? | ."@name"' "$json_report" >&2
-  exit 1
-fi
-
-total_alerts="$(jq '[.site[]?.alerts[]?] | length' "$json_report")"
-high_alerts="$(jq '[.site[]?.alerts[]? | select((.riskcode | tonumber) == 3)] | length' "$json_report")"
-medium_alerts="$(jq '[.site[]?.alerts[]? | select((.riskcode | tonumber) == 2)] | length' "$json_report")"
-low_alerts="$(jq '[.site[]?.alerts[]? | select((.riskcode | tonumber) == 1)] | length' "$json_report")"
-info_alerts="$(jq '[.site[]?.alerts[]? | select((.riskcode | tonumber) == 0)] | length' "$json_report")"
-
-summary="### ZAP report-only baseline: $report_slug
-
-| Alert level | Rule count |
-| --- | ---: |
-| High | $high_alerts |
-| Medium | $medium_alerts |
-| Low | $low_alerts |
-| Informational | $info_alerts |
-| **Total** | **$total_alerts** |
-
-Target: \`$target_url\`
-Image: \`$zap_image\`
-Policy: report-only; alerts do not fail this job."
-
-if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-  printf '%s\n' "$summary" >> "$GITHUB_STEP_SUMMARY"
-else
-  printf '%s\n' "$summary"
-fi
+# Enforces the loopback scope guard, the passive-scan canary, reviewed dispositions,
+# and the alert threshold, and writes the job summary.
+pwsh -NoLogo -NoProfile -NonInteractive -File "$repo_root/scripts/Test-DastAlertGate.ps1" \
+  -ReportPath "$json_report" \
+  -UrlListPath "$url_list" \
+  -TargetUrl "$target_url" \
+  -Target "$report_slug" \
+  -DispositionsPath "$repo_root/.zap/alert-dispositions.json" \
+  -FailOnRisk "$fail_on_risk"

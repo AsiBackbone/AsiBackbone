@@ -12,6 +12,18 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
   generated from the workflow-produced template package. Both targets remain loopback-only, plans are checked in and
   validated as passive, reports are retained briefly, and alert enforcement remains a separate maintainer decision
   (#986).
+- Completed the staged OWASP ZAP DAST rollout: both plans now seed read-only routes with a passive-scan canary, run a
+  five-minute active scan limited to a reviewed rule allowlist, and export every requested URL. A new alert gate fails
+  CI on scope violations, a missing canary, or unsuppressed Medium or High alerts, honoring only narrow, dated,
+  reviewed dispositions. The plan validator now enforces the active-scan bounds, allowlist, and reviewed exclusions
+  (#986).
+
+### Fixed
+
+- The plain ASP.NET Core sample now sends `X-Content-Type-Options: nosniff` on every response, and its SQLite
+  `DbContext` stores `DateTimeOffset` values as sortable binary so `GET /sample/ledger/{correlationId}` no longer fails
+  with `500`. Both defects were found by the DAST baseline. Delete an existing local `asi-backbone-sample.db` so the
+  sample recreates it with the converted columns (#986).
 
 ## [7.5.6] - 2026-11-27
 

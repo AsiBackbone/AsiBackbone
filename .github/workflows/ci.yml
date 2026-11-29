@@ -275,12 +275,16 @@ jobs:
     name: OWASP ZAP DAST smoke
     needs: build-test-pack
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # Two targets, each bounded to 2 min spider + 2 min passive wait + 5 min active scan.
+    timeout-minutes: 40
 
     permissions:
       contents: read
 
     env:
+      # Unsuppressed alerts at or above this risk fail the job after the reviewed
+      # report-only baseline and controlled-regression proof (#986).
+      DAST_FAIL_ON_RISK: Medium
       # Official ZAP 2.17 stable image, resolved from GHCR on 2026-11-28.
       ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:stable@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af
       DAST_TEMP_ROOT: /tmp/asi-backbone-dast-${{ github.run_id }}-${{ github.run_attempt }}
@@ -296,11 +300,13 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Validate DAST plan policy
+      - name: Validate DAST plan and alert-gate policy
         shell: pwsh
         run: |
           ./scripts/Validate-DastPlans.ps1 -SelfTest
           ./scripts/Validate-DastPlans.ps1
+          ./scripts/Test-DastAlertGate.ps1 -SelfTest
+          ./scripts/Test-DastAlertGate.ps1 -ValidateDispositionsOnly
 
       - name: Download workflow-produced packages
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -361,7 +367,7 @@ jobs:
           echo "Plain sample did not become ready." >&2
           exit 1
 
-      - name: Run plain-sample ZAP baseline
+      - name: Run plain-sample ZAP scan and alert gate
         id: plain_scan
         continue-on-error: true
         shell: bash
@@ -373,6 +379,7 @@ jobs:
           "$TARGET_URL"
           plain-sample
           "$ZAP_IMAGE"
+          "$DAST_FAIL_ON_RISK"
 
       - name: Stop disposable plain sample
         if: always()
@@ -436,7 +443,7 @@ jobs:
           echo "Packaged-template host did not become ready." >&2
           exit 1
 
-      - name: Run packaged-template ZAP baseline
+      - name: Run packaged-template ZAP scan and alert gate
         id: template_scan
         continue-on-error: true
         shell: bash
@@ -448,6 +455,7 @@ jobs:
           "$TARGET_URL"
           packaged-template
           "$ZAP_IMAGE"
+          "$DAST_FAIL_ON_RISK"
 
       - name: Stop disposable packaged-template host
         if: always()
@@ -491,7 +499,7 @@ jobs:
           TEMPLATE_SCAN_OUTCOME: ${{ steps.template_scan.outcome }}
         run: |
           if [ "$PLAIN_SCAN_OUTCOME" != "success" ] || [ "$TEMPLATE_SCAN_OUTCOME" != "success" ]; then
-            echo "One or more ZAP plans failed to execute or produce reports." >&2
+            echo "One or more ZAP scans failed to execute, stayed out of scope, missed the canary, or raised an unsuppressed alert at or above $DAST_FAIL_ON_RISK." >&2
             exit 1
           fi
 
