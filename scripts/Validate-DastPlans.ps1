@@ -17,11 +17,11 @@ $script:CanaryRequest = '${TARGET_URL}/sample/decision?password=zap-passive-cana
 
 # Reviewed active rules whose requests stay on the scanned origin. Anything else, including out-of-band rules such as
 # Log4Shell (40043), Text4Shell (40047), SSRF (40046), XXE (90023), remote file inclusion (7), and persistent XSS
-# (40014-40017), must stay off. Server-side code (90019) and OS command (90020) injection stay off because the targets
-# run unsandboxed on the CI runner.
+# (40014-40017), must stay off. Server-side code (90019), OS command (90020), and template (90035) injection stay off
+# because the targets run unsandboxed on the CI runner.
 $script:ApprovedActiveRules = @(
     '0', '6', '10045', '20019', '30001', '30002', '40003', '40008', '40009', '40012', '40018', '40028', '40029',
-    '40032', '40034', '90024', '90035'
+    '40032', '40034', '90024'
 )
 
 $script:RequiredExclusions = @{
@@ -347,7 +347,7 @@ jobs:
     Test-Rejects ($valid + "`n  - type: `"activeScan`"") 'canonical block-style' 'an escaped job type'
     Test-Rejects ($valid.Replace('defaultThreshold: "off"', 'defaultThreshold: medium')) 'defaultThreshold' 'an active policy that enables every rule'
     Test-Rejects ($valid.Replace('defaultThreshold: "off"', 'defaultThreshold: off')) 'defaultThreshold' 'an unquoted off threshold that YAML reads as false'
-    foreach ($rule in @('40043', '40047', '40046', '90023', '7', '40014', '90019', '90020')) {
+    foreach ($rule in @('40043', '40047', '40046', '90023', '7', '40014', '90019', '90020', '90035')) {
         Test-Rejects ($valid.Replace('- id: 40012', "- id: $rule")) "unreviewed rule $rule" "unreviewed active rule $rule"
     }
     Test-Rejects ($valid.Replace("        - id: 40012`n", "        - id: 40012`n        - id: 40012`n")) 'more than once' 'a duplicated rule'
