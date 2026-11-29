@@ -46,6 +46,12 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
 
 ### Fixed
 
+- The documentation landing-page validator no longer treats `<!--` inside a quoted attribute value as a comment
+  opener, which let it skip any later inline script, event handler or second policy element. It also now decides which
+  `<script>` elements the Content Security Policy governs by the HTML standard's type rules. Data blocks such as
+  `text/plain` or `text/template` are skipped. Classic scripts, modules, inline import maps and speculation rules are
+  still checked. Both fixes came from review of the Template's port (AsiBackbone/NetCoreApplicationTemplate#774) and
+  follow up #990.
 - A timed-out or cancelled DAST scan step left the ZAP scanner container running, because GitHub stops only the
   `docker run` client. `run-zap-plan.sh` now names each scanner container per target and the unconditional cleanup
   step removes it, failing if it remains. Forced target-crash, step-timeout, and cancellation runs confirmed that no
