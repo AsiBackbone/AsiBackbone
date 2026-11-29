@@ -238,12 +238,17 @@ function Test-DocFxMetadata {
 $htmlCommentPattern = '<!--[\s\S]*?(?:-->|\z)'
 $htmlScriptPattern = '<script(?=[\s/>])(?<attributes>(?:"[^"]*"|''[^'']*''|[^''">])*)>(?<body>[\s\S]*?)(?:</script(?=[\s/>])[^>]*>|\z)'
 $htmlTagPattern = '<(?<name>[A-Za-z][A-Za-z0-9:-]*)(?<attributes>(?:"[^"]*"|''[^'']*''|[^''">])*)>'
+# Elements whose content a browser reads as text, not markup (raw text and escapable raw text, plus plaintext, which
+# runs to the end of the document, since no end tag closes it). A "<!--" or "<script>" inside them is text.
+$htmlTextElementPattern = '<(?<textname>style|textarea|title|xmp|iframe|noembed|noframes|noscript)(?=[\s/>])(?<attributes>(?:"[^"]*"|''[^'']*''|[^''">])*)>[\s\S]*?(?:</\k<textname>(?=[\s/>])[^>]*>|\z)|<(?<textname>plaintext)(?=[\s/>])(?<attributes>(?:"[^"]*"|''[^'']*''|[^''">])*)>[\s\S]*'
 $htmlAttributePattern = '(?<name>[^\s"''>/=]+)(?:\s*=\s*(?:"(?<value>[^"]*)"|''(?<value>[^'']*)''|(?<value>[^\s"''=<>`]+)))?'
 $regexIgnoreCase = [Text.RegularExpressions.RegexOptions]::IgnoreCase
 
-# Comments and script elements are read in one left-to-right pass, as a browser does: whichever starts first wins, so
-# a comment hides a script inside it, and comment-like text inside a script or data block is just script text.
-$htmlRawTextPattern = "(?<comment>$htmlCommentPattern)|(?<script>$htmlScriptPattern)"
+# Comments, script elements, text elements and other tags are read in one left-to-right pass, as a browser does:
+# whichever starts first wins. A comment hides a script or tag inside it; comment-like text inside a script body, a
+# text element such as <textarea> or <style>, or a quoted attribute value is just text, so it cannot swallow the rest
+# of the page.
+$htmlRawTextPattern = "(?<comment>$htmlCommentPattern)|(?<script>$htmlScriptPattern)|(?<text>$htmlTextElementPattern)|(?<tag>$htmlTagPattern)"
 
 function Remove-HtmlComments {
     param([string]$Content)
@@ -278,14 +283,17 @@ function Get-HtmlTags {
         [string]$AttributePrefilter = '.'
     )
 
-    # Script bodies are raw text, so blank them before looking for tags.
-    $markup = [regex]::Replace($Content, $htmlRawTextPattern, {
-        param($m)
-        if ($m.Groups['comment'].Success) { '' } else { '<script' + $m.Groups['attributes'].Value + '></script>' }
-    }, $regexIgnoreCase)
     $tags = [System.Collections.Generic.List[object]]::new()
-    foreach ($match in [regex]::Matches($markup, $htmlTagPattern)) {
-        $tagName = $match.Groups['name'].Value
+    foreach ($match in [regex]::Matches($Content, $htmlRawTextPattern, $regexIgnoreCase)) {
+        if ($match.Groups['comment'].Success) {
+            continue
+        }
+
+        # Script and text-element matches cover their bodies, so text inside them is never read as tags; only the
+        # opening tag's attributes are checked.
+        $tagName = if ($match.Groups['script'].Success) { 'script' }
+            elseif ($match.Groups['text'].Success) { $match.Groups['textname'].Value }
+            else { $match.Groups['name'].Value }
         $attributeText = $match.Groups['attributes'].Value
         if ($tagName -match $NamePattern -and $attributeText -match $AttributePrefilter) {
             $tags.Add([pscustomobject]@{
@@ -301,28 +309,63 @@ function Get-HtmlTags {
 function Test-ContentSecurityPolicyPlacement {
     param([string]$Content, [string]$Name, [System.Collections.Generic.List[string]]$Errors)
 
-    # A commented-out element is inert, so it neither satisfies nor duplicates the policy.
-    $Content = Remove-HtmlComments $Content
+    # Every placement check works on the tokenizer's view of the page, so a policy, charset or resource that is only
+    # text (inside a comment, a <title>, a <textarea> or a quoted attribute) neither satisfies nor fails a check.
+    $policyToken = $null
+    $tokenBeforePolicy = $null
+    $policyCount = 0
+    $firstResource = $null
+    $previousToken = $null
+    foreach ($token in [regex]::Matches($Content, $htmlRawTextPattern, $regexIgnoreCase)) {
+        if ($token.Groups['comment'].Success) {
+            continue
+        }
 
-    $policyElements = @(Get-HtmlTags $Content -NamePattern '^(?i:meta)$' | Where-Object {
-        $_.Name -eq 'meta' -and $_.Attributes.Contains('http-equiv') -and $_.Attributes['http-equiv'].Trim() -ieq 'Content-Security-Policy'
-    })
-    if ($policyElements.Count -ne 1) {
-        $Errors.Add("$Name must declare exactly one Content-Security-Policy meta element; found $($policyElements.Count).")
+        $tokenName = if ($token.Groups['script'].Success) { 'script' }
+            elseif ($token.Groups['text'].Success) { $token.Groups['textname'].Value.ToLowerInvariant() }
+            else { $token.Groups['name'].Value.ToLowerInvariant() }
+
+        if ($null -eq $firstResource -and $tokenName -in @('script', 'style', 'link')) {
+            $firstResource = $token
+        }
+
+        if ($tokenName -eq 'meta') {
+            $attributes = Get-HtmlAttributes $token.Groups['attributes'].Value
+            if ($attributes.Contains('http-equiv') -and $attributes['http-equiv'].Trim() -ieq 'Content-Security-Policy') {
+                $policyCount++
+                if ($null -eq $policyToken) {
+                    $policyToken = $token
+                    $tokenBeforePolicy = $previousToken
+                }
+            }
+        }
+
+        $previousToken = $token
     }
 
-    $policyIndex = $Content.IndexOf($contentSecurityPolicyElement, [StringComparison]::Ordinal)
-    if ($policyIndex -lt 0) {
+    if ($policyCount -ne 1) {
+        $Errors.Add("$Name must declare exactly one Content-Security-Policy meta element; found $policyCount.")
+    }
+
+    if ($null -eq $policyToken -or $policyToken.Value -cne $contentSecurityPolicyElement) {
         $Errors.Add("$Name is missing the exact landing-page standard Content Security Policy element.")
         return
     }
 
-    if (-not [regex]::IsMatch($Content, '<meta charset="utf-8">\s*' + [regex]::Escape($contentSecurityPolicyElement), [Text.RegularExpressions.RegexOptions]::IgnoreCase)) {
+    # Immediately after: the element before the policy is the charset declaration, with only whitespace (or a
+    # comment) between them.
+    $charsetFirst = $null -ne $tokenBeforePolicy -and $tokenBeforePolicy.Value -ieq '<meta charset="utf-8">'
+    if ($charsetFirst) {
+        $gapStart = $tokenBeforePolicy.Index + $tokenBeforePolicy.Length
+        $gap = Remove-HtmlComments $Content.Substring($gapStart, $policyToken.Index - $gapStart)
+        $charsetFirst = $gap -match '^\s*$'
+    }
+
+    if (-not $charsetFirst) {
         $Errors.Add("$Name must place the Content Security Policy element immediately after <meta charset=`"utf-8`">.")
     }
 
-    $firstResource = [regex]::Match($Content, '<(?:script|style|link)\b', [Text.RegularExpressions.RegexOptions]::IgnoreCase)
-    if ($firstResource.Success -and $firstResource.Index -lt $policyIndex) {
+    if ($null -ne $firstResource -and $firstResource.Index -lt $policyToken.Index) {
         $Errors.Add("$Name must place the Content Security Policy element before the first <script, <style or <link.")
     }
 }
@@ -347,26 +390,59 @@ function Test-SameOriginScriptSource {
     return $trimmed.Length -gt 0 -and $trimmed -notmatch '^[A-Za-z][A-Za-z0-9+.-]*:' -and $trimmed -notmatch '^[/\\]{2}'
 }
 
-# Every executable inline script must be allowed by a policy hash; JSON-LD and other data blocks are not executed.
+# The HTML standard's JavaScript MIME type essences. A script whose type is one of these, empty or absent runs as a
+# classic script.
+$javaScriptMimeTypes = @(
+    'application/ecmascript', 'application/javascript', 'application/x-ecmascript', 'application/x-javascript',
+    'text/ecmascript', 'text/javascript', 'text/javascript1.0', 'text/javascript1.1', 'text/javascript1.2',
+    'text/javascript1.3', 'text/javascript1.4', 'text/javascript1.5', 'text/jscript', 'text/livescript',
+    'text/x-ecmascript', 'text/x-javascript'
+)
+
+# Module scripts run; inline import maps and speculation rules are not JavaScript but are still governed by script-src.
+$policyGovernedScriptTypes = $javaScriptMimeTypes + @('module', 'importmap', 'speculationrules')
+
+# Follows the HTML standard's script-type rules: anything else (application/json, text/plain, text/template, ...) is
+# an inert data block that the browser neither runs nor checks against the policy.
+function Test-PolicyGovernedScript {
+    param([System.Collections.Specialized.IOrderedDictionary]$Attributes)
+
+    if ($Attributes.Contains('type')) {
+        $type = $Attributes['type']
+    }
+    elseif ($Attributes.Contains('language') -and $Attributes['language'].Length -gt 0) {
+        $type = 'text/' + $Attributes['language']
+    }
+    else {
+        $type = ''
+    }
+
+    # Compared by MIME essence (before any ';' parameter, whitespace trimmed), ignoring case. The standard matches the
+    # whole type string, so a parameter or stray whitespace may make a browser skip the script; checking it anyway errs
+    # toward a stricter validator rather than letting a script that does run go unchecked.
+    $essence = $type.Split(';')[0].Trim()
+    return $essence.Length -eq 0 -or $essence -in $policyGovernedScriptTypes
+}
+
+# Every inline script the policy governs must be allowed by a policy hash; data blocks such as JSON-LD are skipped.
 function Test-InlineScriptHashes {
     param([string]$Content, [string]$Name, [System.Collections.Generic.List[string]]$Errors)
 
     foreach ($script in [regex]::Matches($Content, $htmlRawTextPattern, $regexIgnoreCase)) {
-        if ($script.Groups['comment'].Success) {
+        if (-not $script.Groups['script'].Success) {
             continue
         }
 
         $attributes = Get-HtmlAttributes $script.Groups['attributes'].Value
+        if (-not (Test-PolicyGovernedScript $attributes)) {
+            continue
+        }
+
         if ($attributes.Contains('src')) {
             if (-not (Test-SameOriginScriptSource $attributes['src'])) {
                 $Errors.Add("$Name loads a script from '$($attributes['src'])', which script-src 'self' blocks.")
             }
 
-            continue
-        }
-
-        # Compare only the MIME essence, so parameters such as "; charset=utf-8" keep a JSON block a data block.
-        if ($attributes.Contains('type') -and $attributes['type'].Split(';')[0].Trim() -in @('application/ld+json', 'application/json')) {
             continue
         }
 
@@ -697,6 +773,33 @@ function Invoke-SelfTest {
         @{ Name = 'built page with comment opener in a data block before an event handler'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('</head>', "<script type=`"application/json`">{`"text`":`"<!--`"}</script>`n</head>").Replace('<main>', '<main onclick="x()">') 'page' $e }; Pass = $false }
         @{ Name = 'built page with an inline script inside a comment'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('</head>', "<!-- <script>alert(1)</script> -->`n</head>") 'page' $e }; Pass = $true }
         @{ Name = 'built page with JSON data block carrying a charset parameter'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('</head>', "<script type=`"Application/JSON; charset=utf-8`">{`"a`":1}</script>`n</head>") 'page' $e }; Pass = $true }
+        @{ Name = 'built page with comment opener in an attribute before an event handler'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('<main>', '<main data-note="<!--"><button onclick="x()">x</button>') 'page' $e }; Pass = $false }
+        @{ Name = 'built page with comment opener in an attribute before an inline script'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('<main>', "<main data-note='<!--'><script>alert(1)</script>") 'page' $e }; Pass = $false }
+        @{ Name = 'built page with comment opener in an attribute before a second policy'; Check = { param($e) Test-ContentSecurityPolicyPlacement $validPolicyPage.Replace('<title>', "<meta name=`"x`" content=`"<!--`">`n<meta http-equiv=`"Content-Security-Policy`" content=`"default-src *`">`n<title>") 'page' $e }; Pass = $false }
+        @{ Name = 'built page with text/plain data block'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('</head>', "<script type=`"text/plain`">not run</script>`n</head>") 'page' $e }; Pass = $true }
+        @{ Name = 'built page with text/template data block'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('</head>', "<script type=`"text/template`"><p>{{name}}</p></script>`n</head>") 'page' $e }; Pass = $true }
+        @{ Name = 'built page with inline module script'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('</head>', "<script type=`"module`">import './x.js'</script>`n</head>") 'page' $e }; Pass = $false }
+        @{ Name = 'built page with inline import map'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('</head>', "<script type=`"importmap`">{`"imports`":{}}</script>`n</head>") 'page' $e }; Pass = $false }
+        @{ Name = 'built page with mixed-case JavaScript type'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('</head>', "<script type=`" Text/JavaScript `">alert(1)</script>`n</head>") 'page' $e }; Pass = $false }
+        @{ Name = 'built page with comment opener in a textarea before an inline script'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('<main>', '<main><textarea><!--</textarea><script>alert(1)</script>') 'page' $e }; Pass = $false }
+        @{ Name = 'built page with comment opener in a title before an event handler'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('<title>Page</title>', '<title>a <!-- b</title>').Replace('<main>', '<main onclick="x()">') 'page' $e }; Pass = $false }
+        @{ Name = 'built page with comment opener in a style block before an inline script'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('</head>', "<style>/* <!-- */ p { color: red; }</style>`n<script>alert(1)</script>`n</head>") 'page' $e }; Pass = $false }
+        @{ Name = 'built page with comment opener in a title before a second policy'; Check = { param($e) Test-ContentSecurityPolicyPlacement $validPolicyPage.Replace('<title>Page</title>', "<title>a <!-- b</title>`n<meta http-equiv=`"Content-Security-Policy`" content=`"default-src *`">") 'page' $e }; Pass = $false }
+        @{ Name = 'built page with script markup as textarea text'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('<main>', '<main><textarea><script>alert(1)</script></textarea>') 'page' $e }; Pass = $true }
+        @{ Name = 'built page with event handler on a textarea'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('<main>', '<main><textarea onfocus="x()">text</textarea>') 'page' $e }; Pass = $false }
+        @{ Name = 'built page with an inert policy copy in a title and the real policy after a link'; Check = { param($e) Test-ContentSecurityPolicyPlacement $validPolicyPage.Replace("<meta charset=`"utf-8`">`n$contentSecurityPolicyElement", "<title><meta charset=`"utf-8`">$contentSecurityPolicyElement</title>`n<meta charset=`"utf-8`">`n<link rel=`"stylesheet`" href=`"x.css`">`n$contentSecurityPolicyElement") 'page' $e }; Pass = $false }
+        @{ Name = 'built page with an inert policy copy in a textarea only'; Check = { param($e) Test-ContentSecurityPolicyPlacement $validPolicyPage.Replace($contentSecurityPolicyElement, "<textarea>$contentSecurityPolicyElement</textarea>") 'page' $e }; Pass = $false }
+        @{ Name = 'built page with a comment between charset and policy'; Check = { param($e) Test-ContentSecurityPolicyPlacement $validPolicyPage.Replace("<meta charset=`"utf-8`">`n$contentSecurityPolicyElement", "<meta charset=`"utf-8`"><!-- policy -->`n$contentSecurityPolicyElement") 'page' $e }; Pass = $true }
+        @{ Name = 'built page with an element between charset and policy'; Check = { param($e) Test-ContentSecurityPolicyPlacement $validPolicyPage.Replace("<meta charset=`"utf-8`">`n$contentSecurityPolicyElement", "<meta charset=`"utf-8`">`n<meta name=`"x`" content=`"y`">`n$contentSecurityPolicyElement") 'page' $e }; Pass = $false }
+        @{ Name = 'built page with resource-like text in a title before the policy'; Check = { param($e) Test-ContentSecurityPolicyPlacement $validPolicyPage.Replace("<meta charset=`"utf-8`">`n$contentSecurityPolicyElement", "<title><link> <script></title>`n<meta charset=`"utf-8`">`n$contentSecurityPolicyElement") 'page' $e }; Pass = $true }
+        @{ Name = 'built page with a style element before the policy'; Check = { param($e) Test-ContentSecurityPolicyPlacement $validPolicyPage.Replace("<meta charset=`"utf-8`">`n$contentSecurityPolicyElement", "<style>p{}</style>`n<meta charset=`"utf-8`">`n$contentSecurityPolicyElement") 'page' $e }; Pass = $false }
+        @{ Name = 'built page with markup after a plaintext end tag'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('<main>', '<main><plaintext>text </plaintext><script>alert(1)</script><a href="javascript:x">x</a>') 'page' $e }; Pass = $true }
+        @{ Name = 'built page with event handler on plaintext'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('<main>', '<main><plaintext onclick="x()">text') 'page' $e }; Pass = $false }
+        @{ Name = 'built page with inline speculation rules'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('</head>', "<script type=`"speculationrules`">{`"prerender`":[{`"source`":`"list`",`"urls`":[`"next.html`"]}]}</script>`n</head>") 'page' $e }; Pass = $false }
+        @{ Name = 'built page with JavaScript type carrying a charset parameter'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('</head>', "<script type=`"text/javascript; charset=utf-8`">alert(1)</script>`n</head>") 'page' $e }; Pass = $false }
+        @{ Name = 'built page with language attribute carrying trailing whitespace'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('</head>', "<script language=`"javascript `">alert(1)</script>`n</head>") 'page' $e }; Pass = $false }
+        @{ Name = 'built page with whitespace-only type'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('</head>', "<script type=`"  `">alert(1)</script>`n</head>") 'page' $e }; Pass = $false }
+        @{ Name = 'built page with javascript language attribute'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('</head>', "<script language=`"javascript`">alert(1)</script>`n</head>") 'page' $e }; Pass = $false }
         @{ Name = 'built page with javascript URL outside href/src/action'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('<main>', '<main><object data="javascript:alert(1)"></object>') 'page' $e }; Pass = $false }
         @{ Name = 'built page with mixed-case event handler'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('<main>', '<main OnClick="x()">') 'page' $e }; Pass = $false }
     )
