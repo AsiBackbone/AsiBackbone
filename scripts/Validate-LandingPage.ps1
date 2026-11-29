@@ -270,7 +270,8 @@ function Test-InlineScriptHashes {
     $inlineScripts = [regex]::Matches($Content, '<script(?<attributes>[^>]*)>(?<body>[\s\S]*?)</script>', [Text.RegularExpressions.RegexOptions]::IgnoreCase)
     foreach ($script in $inlineScripts) {
         $attributes = $script.Groups['attributes'].Value
-        if ($attributes -match '\bsrc\s*=' -or $attributes -match '\btype\s*=\s*["'']?application/(?:ld\+)?json') {
+        # Attribute names must start after whitespace, so data-src or data-type cannot pass as src or type.
+        if ($attributes -match '(?i)(?:^|\s)src\s*=' -or $attributes -match '(?i)(?:^|\s)type\s*=\s*["'']?application/(?:ld\+)?json') {
             continue
         }
 
@@ -280,7 +281,7 @@ function Test-InlineScriptHashes {
         }
     }
 
-    if ($Content -match '(?i)<[^>]+\son[a-z]+\s*=' -or $Content -match '(?i)(?:href|src|action)\s*=\s*["'']?\s*javascript:') {
+    if ($Content -match '(?i)<[^>]+\son[a-z]+\s*=' -or $Content -match '(?i)<[^>]+\s[^\s=/>]+\s*=\s*["'']?\s*javascript:') {
         $Errors.Add("$Name contains an inline event handler or javascript: URL, which the Content Security Policy blocks.")
     }
 }
@@ -570,6 +571,10 @@ function Invoke-SelfTest {
         @{ Name = 'built full page named toc.html without Content Security Policy'; Check = { param($e) Test-BuiltSitePolicy $siteRootFullTocPage $e }; Pass = $false }
         @{ Name = 'built site whose api folder holds only a toc fragment'; Check = { param($e) Test-BuiltSitePolicy $siteRootApiFragmentOnly $e }; Pass = $false }
         @{ Name = 'built page with second policy after another attribute'; Check = { param($e) Test-ContentSecurityPolicyPlacement $validPolicyPage.Replace('<title>', "<meta name=`"x`" http-equiv=`"Content-Security-Policy`" content=`"default-src *`">`n<title>") 'page' $e }; Pass = $false }
+        @{ Name = 'built page with inline script behind data-src'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('</head>', "<script data-src=`"x`">alert(1)</script>`n</head>") 'page' $e }; Pass = $false }
+        @{ Name = 'built page with inline script behind data-type'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('</head>', "<script data-type=`"application/json`">alert(1)</script>`n</head>") 'page' $e }; Pass = $false }
+        @{ Name = 'built page with javascript formaction'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('<main>', '<main><form><button formaction="javascript:alert(1)">x</button></form>') 'page' $e }; Pass = $false }
+        @{ Name = 'built page with javascript URL outside href/src/action'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('<main>', '<main><object data="javascript:alert(1)"></object>') 'page' $e }; Pass = $false }
         @{ Name = 'built page with mixed-case event handler'; Check = { param($e) Test-InlineScriptHashes $validPolicyPage.Replace('<main>', '<main OnClick="x()">') 'page' $e }; Pass = $false }
     )
 
