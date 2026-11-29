@@ -78,7 +78,11 @@ function Get-PlanPolicyErrors {
 
         [string[]] $RequiredExclusions = @(),
 
-        [string[]] $RequiredActiveExclusions = @()
+        [string[]] $RequiredActiveExclusions = @(),
+
+        # Reviewed rules that must all be listed and enabled. The live plans require the whole allowlist, so dropping or
+        # disabling a rule cannot quietly shrink the active scan while the passive canary keeps the gate green.
+        [string[]] $RequiredActiveRules = @()
     )
 
     $errors = [System.Collections.Generic.List[string]]::new()
@@ -451,6 +455,23 @@ function Get-PlanPolicyErrors {
         if ($ruleIdLineCount -ne $ruleIds.Count) {
             $errors.Add("$Name activeScan rules must be canonical block-style entries.")
         }
+
+        # defaultThreshold is "off", so a rule without its own threshold, or with threshold off, is listed but disabled. A high
+        # threshold keeps the rule on but suppresses lower-confidence findings, so only low or medium is accepted.
+        $ruleEntries = [regex]::Matches($policyBody, '(?ms)^[ ]{8}-[ ]+id:[ ]*(?<id>\S+)[ \t]*\r?\n(?<body>(?:^[ ]{10}[^\r\n]*\r?\n?)*)')
+        foreach ($entry in $ruleEntries) {
+            $thresholds = @([regex]::Matches($entry.Groups['body'].Value, '(?m)^[ ]{10}threshold:[ ]*(?<value>\S+)[ \t]*\r?$') |
+                ForEach-Object { $_.Groups['value'].Value.Trim('"', "'") })
+            if ($thresholds.Count -ne 1 -or @('low', 'medium') -cnotcontains $thresholds[0]) {
+                $errors.Add("$Name activeScan rule $($entry.Groups['id'].Value) must set an enabling threshold of low or medium.")
+            }
+        }
+
+        foreach ($requiredRule in $RequiredActiveRules) {
+            if ($ruleIds -cnotcontains $requiredRule) {
+                $errors.Add("$Name activeScan must keep reviewed rule $requiredRule enabled.")
+            }
+        }
     }
 
     $export = @($jobs | Where-Object Type -EQ 'export')
@@ -589,6 +610,14 @@ jobs:
         Test-Rejects ($valid.Replace('- id: 40012', "- id: $rule")) "unreviewed rule $rule" "unreviewed active rule $rule"
     }
     Test-Rejects ($valid.Replace("        - id: 40012`n", "        - id: 40012`n        - id: 40012`n")) 'more than once' 'a duplicated rule'
+    Test-Rejects ($valid.Replace("          threshold: medium`n", "          threshold: `"off`"`n")) 'rule 40012 must set an enabling threshold' 'a listed rule switched off'
+    Test-Rejects ($valid.Replace("          threshold: medium`n", "          threshold: off`n")) 'rule 40012 must set an enabling threshold' 'a listed rule switched off without quotes'
+    Test-Rejects ($valid.Replace("          threshold: medium`n", '')) 'rule 40012 must set an enabling threshold' 'a listed rule left at the off default'
+    Test-Rejects ($valid.Replace("          threshold: medium`n", "          threshold: high`n")) 'rule 40012 must set an enabling threshold' 'a listed rule desensitized to high'
+    $missingRuleErrors = @(Get-PlanPolicyErrors -Text $valid -Name 'fixture' -RequiredExclusions @($exclusion) -RequiredActiveRules @('40012', '6'))
+    if (-not ($missingRuleErrors -match 'must keep reviewed rule 6 enabled')) {
+        throw "DAST plan validator self-test did not reject a dropped reviewed rule. Errors: $($missingRuleErrors -join ' | ')"
+    }
     Test-Rejects ($valid.Replace('        - id: 40012', '        - { id: 40043 }')) 'allowlisted rules|canonical block-style' 'a flow-style rule'
     Test-Rejects ($valid.Replace('maxScanDurationInMins: 5', 'maxScanDurationInMins: 30')) 'maxScanDurationInMins' 'an unbounded active scan'
     Test-Rejects ($valid.Replace("      maxScanDurationInMins: 5`n", '')) 'maxScanDurationInMins' 'a missing active-scan bound'
@@ -685,7 +714,7 @@ foreach ($planName in $requiredPlans) {
     }
 
     $text = Get-Content -Raw -LiteralPath $planPath
-    foreach ($errorMessage in Get-PlanPolicyErrors -Text $text -Name $planName -RequiredExclusions $script:RequiredExclusions[$planName] -RequiredActiveExclusions $script:RequiredActiveExclusions[$planName]) {
+    foreach ($errorMessage in Get-PlanPolicyErrors -Text $text -Name $planName -RequiredExclusions $script:RequiredExclusions[$planName] -RequiredActiveExclusions $script:RequiredActiveExclusions[$planName] -RequiredActiveRules $script:ApprovedActiveRules) {
         $allErrors.Add($errorMessage)
     }
 }
