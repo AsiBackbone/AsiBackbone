@@ -227,6 +227,24 @@ function Get-PlanPolicyErrors {
         if ($context.Body -match '(?m)^[ ]{6}excludePaths:' -and [regex]::Matches($context.Body, '(?m)^[ ]{6}excludePaths:').Count -ne 1) {
             $errors.Add("$Name context $($context.Name) must define excludePaths once.")
         }
+
+        # A later duplicate key would override the validated scope, so every context key appears exactly once and only
+        # the reviewed keys are allowed.
+        $contextKeys = @([regex]::Matches($context.Body, '(?m)^[ \t]+["'']?(?<key>[A-Za-z][A-Za-z0-9]*)["'']?[ \t]*:') |
+            Where-Object { $_.Value -notmatch '^[ ]{8}' } | ForEach-Object { $_.Groups['key'].Value })
+        foreach ($key in @($contextKeys | Group-Object | Where-Object Count -GT 1 | ForEach-Object Name)) {
+            $errors.Add("$Name context $($context.Name) repeats '$key'; duplicate YAML keys can override the validated scope.")
+        }
+
+        foreach ($key in @($contextKeys | Where-Object { @('urls', 'includePaths', 'excludePaths') -cnotcontains $_ })) {
+            $errors.Add("$Name context $($context.Name) has unreviewed key '$key'.")
+        }
+
+        foreach ($key in @('urls', 'includePaths')) {
+            if ($contextKeys -cnotcontains $key) {
+                $errors.Add("$Name context $($context.Name) must define $key.")
+            }
+        }
     }
 
     # TARGET_URL is a literal origin whose dots would be regex wildcards, so path patterns must use TARGET_URL_REGEX.
@@ -499,6 +517,10 @@ jobs:
     Test-Rejects ($valid.Replace("    policyDefinition:`n      defaultStrength: low`n      defaultThreshold: `"off`"`n      rules:`n        - id: 40012`n          threshold: medium`n", '')) "exactly 'parameters' followed by 'policyDefinition'" 'a missing policyDefinition'
     Test-Rejects ($valid.Replace("      rules:`n", "      other:`n        rules:`n")) 'exactly defaultStrength, defaultThreshold, and rules|allowlisted rules' 'rules nested away from policyDefinition'
     Test-Rejects ($valid.Replace("jobs:`n", "jobs:`n  - type: passiveScan-config`njobs:`n")) 'jobs exactly once|exactly, in order' 'a duplicate jobs list'
+    Test-Rejects ($valid.Replace("      excludePaths:`n", "      includePaths:`n        - `".*`"`n      excludePaths:`n")) "repeats 'includePaths'" 'a duplicate includePaths key that widens scope'
+    Test-Rejects ($valid.Replace("      excludePaths:`n", "      urls:`n        - `"`${TARGET_URL}/`"`n      excludePaths:`n")) "repeats 'urls'" 'a duplicate urls key'
+    Test-Rejects ($valid.Replace("      excludePaths:`n", "      `"includePaths`":`n        - `".*`"`n      excludePaths:`n")) "repeats 'includePaths'" 'a quoted duplicate includePaths key'
+    Test-Rejects ($valid.Replace("      excludePaths:`n", "      technology:`n        exclude: []`n      excludePaths:`n")) "unreviewed key 'technology'" 'an unreviewed context key'
     foreach ($rule in @('40043', '40047', '40046', '90023', '7', '40014', '90019', '90020', '90035')) {
         Test-Rejects ($valid.Replace('- id: 40012', "- id: $rule")) "unreviewed rule $rule" "unreviewed active rule $rule"
     }
