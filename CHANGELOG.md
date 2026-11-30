@@ -46,6 +46,17 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
 
 ### Fixed
 
+- The documentation landing-page validator now requires the Content Security Policy element inside `<head>`
+  (browsers ignore one elsewhere), classifies a script's `src` only after removing control characters and spaces as
+  URL parsing does (so `&#x1f;https://...` is no longer treated as relative), and finds the DocFX theme script
+  among real `<script>` elements rather than by raw text, so a copy in a comment or `<textarea>` does not count.
+  External script sources are compared by parsed origin, so same-origin forms such as
+  `https://asibackbone.github.io?x=1` or an explicit `:443` pass while userinfo or lookalike hosts fail.
+  `javascript:` values are now checked only in attributes that hold a URL (for example `href`, `src`,
+  `formaction`, `data`, `poster` or `xlink:href`), so text such as `data-example="javascript:..."` no longer fails.
+  Content inside `<template>`, `<svg>` or `<math>` no longer counts toward the head, the policy or the theme script,
+  and script URLs are normalized exactly as the URL parser does (a space inside the host stays invalid).
+  The fixes came from review of AsiBackbone/ReferenceApplication#202 and follow up #990.
 - The documentation landing-page validator no longer treats `<!--` inside a quoted attribute value as a comment
   opener, which let it skip any later inline script, event handler or second policy element. The same applies to
   `<!--` inside text elements such as `<textarea>`, `<title>` and `<style>`, whose content is now read as text, while
