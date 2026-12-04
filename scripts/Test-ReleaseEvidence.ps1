@@ -122,6 +122,21 @@ try {
         throw 'Generated release evidence manifest did not record the exact Sigstore signer identity.'
     }
 
+    # Generated evidence records the adopted package-signing posture and keeps the
+    # NuGet.org repository signature separate from the Sigstore bundles (#994).
+    $packageSigning = $evidenceManifest.nugetPackageSigning
+
+    if ($packageSigning.authorSignature -notlike 'Not produced and not required*' -or
+        $packageSigning.authorSignature -notlike '*docs/articles/nuget-package-signing-decision.md' -or
+        $packageSigning.repositorySignature -notlike '*Sigstore bundles do not cover those bytes*' -or
+        $packageSigning.registryVerificationCommand -notlike 'dotnet nuget verify --all *') {
+        throw 'Generated release evidence manifest did not record the adopted package-signing posture and NuGet.org repository-signature verification.'
+    }
+
+    if ((Get-Content -LiteralPath (Join-Path $outputDirectory 'release-evidence-manifest.json') -Raw) -match '(?i)deferr') {
+        throw 'Generated release evidence manifest still describes NuGet package signing as deferred.'
+    }
+
     $bundleAsset = @($evidenceManifest.assets | Where-Object { $_.fileName -ceq $bundleFileName })
 
     if ($bundleAsset.Count -ne 1 -or $bundleAsset[0].purpose -cne 'package-sigstore-bundle') {

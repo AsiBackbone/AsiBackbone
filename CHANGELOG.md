@@ -44,6 +44,23 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
   policy's hash, when a page uses inline event handlers or `javascript:` URLs, or when `_googleAnalyticsTagId` is set
   (#990).
 
+### Changed
+
+- Adopted the organization release artifact signing and supply-chain trust policy (AsiBackbone/.github#83) in the
+  [NuGet Package Signing Decision Record](docs/articles/nuget-package-signing-decision.md). Native NuGet author
+  signing is not required. The record keeps the 2026-09-20 deferral as superseded history, discharges its
+  2027-03-31 / first `8.0.0` release candidate review deadline, and records the owner, rationale, residual risks,
+  consumer limitations and event-driven reconsideration triggers. It corrects the earlier wording that implied the
+  packages are unsigned or fail every signed-dependency policy: the packages NuGet.org serves are repository-signed,
+  and only a policy that requires an AsiBackbone author certificate is not satisfied. `SECURITY.md`, the README,
+  the maintainer guide, the supply-chain, release-validation, regulated-storage and managed-key articles, and the
+  documentation inventory describe the NuGet.org repository signature, Sigstore bundles, provenance and author
+  signing as separate signals. Release validation now checks the adopted posture and records a post-publication
+  `dotnet nuget verify --all` result. New release evidence records the posture and the separate repository-signature
+  verification; `scripts/Test-ReleaseEvidence.ps1` checks both. Protected publishing, provenance, Sigstore identity
+  checks and negative tests are unchanged, the `8.0.0` gates in #967 stay open, and historical release notes,
+  readiness records and artifacts are not rewritten (#994).
+
 ### Fixed
 
 - The documentation landing-page validator now requires the Content Security Policy element inside `<head>`

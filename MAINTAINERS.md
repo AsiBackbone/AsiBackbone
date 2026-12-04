@@ -43,7 +43,7 @@ Official release artifacts are produced only through maintainer-controlled workf
 - Zenodo archival metadata and DOI-bearing releases.
 - Post-publication package, Source Link, advisory, and documentation verification.
 
-External contributors are not expected to publish packages or manage release credentials. NuGet package signing is currently deferred as documented in [SECURITY.md](SECURITY.md).
+External contributors are not expected to publish packages or manage release credentials. NuGet author signing is not required under the organization release-signing policy, as documented in [SECURITY.md](SECURITY.md) and the [NuGet Package Signing Decision Record](docs/articles/nuget-package-signing-decision.md).
 
 ## Branch Protection Expectations
 

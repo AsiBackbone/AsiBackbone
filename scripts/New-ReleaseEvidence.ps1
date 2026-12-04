@@ -279,6 +279,11 @@ $evidenceManifest = [ordered]@{
             'Does not replace GitHub build-provenance attestations and does not attest runtime governance decisions, receipts, or signing-provider outcomes.'
         )
     }
+    nugetPackageSigning = [ordered]@{
+        authorSignature = 'Not produced and not required under the organization release-signing policy; see docs/articles/nuget-package-signing-decision.md'
+        repositorySignature = 'NuGet.org repository-signs the packages it serves. That signature identifies NuGet.org, not this repository, and the Sigstore bundles do not cover those bytes.'
+        registryVerificationCommand = 'dotnet nuget verify --all <package-downloaded-from-NuGet.org>.nupkg'
+    }
 }
 
 $evidenceManifestPath = Join-Path $resolvedOutputDirectory 'release-evidence-manifest.json'
