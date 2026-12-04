@@ -129,7 +129,7 @@ builder.Services.AddSingleton<LocalDevelopmentSigningService>(); // ASIB003
 
 ## ASIB004 - Set SignatureInput on signing and verification requests
 
-`ASIB004` warns when a `SigningRequest`, `SignatureVerificationRequest`, or `ManagedKeySignRequest` is created without an effective `SignatureInput`. Omitted input and statically empty values such as `default`, `ReadOnlyMemory<byte>.Empty`, or `new ReadOnlyMemory<byte>()` fall back to the pre-6.0 hash-only input, which does not authenticate the canonical descriptors or the signing policy version and hash. A signature produced that way fails default version 1 verification. The fallback happens inside the request type, so it never surfaces the `ASIB902` deprecation warning on its own.
+`ASIB004` warns when a `SigningRequest`, `SignatureVerificationRequest`, or `ManagedKeySignRequest` is created without an effective `SignatureInput`. Omitted input and statically empty values such as `default`, `ReadOnlyMemory<byte>.Empty`, or `new ReadOnlyMemory<byte>()` fall back to the pre-6.0 hash-only input, which does not authenticate the canonical descriptors or the signing policy version and hash. A signature produced that way fails default version 1 verification. The fallback happens inside the request type and produces no compiler diagnostic of its own, which is why `ASIB004` reports it.
 
 ```csharp
 var request = new SigningRequest(canonicalHash.HashValue, canonicalHash.HashAlgorithm); // ASIB004

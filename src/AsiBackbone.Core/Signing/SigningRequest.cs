@@ -79,14 +79,12 @@ public sealed class SigningRequest
     /// <see cref="GovernanceArtifactSigner" /> sets this to the version 1 input from
     /// <see cref="GovernanceSignatureInput.CreateV1" />, which binds the canonical descriptors, hash, and signing policy
     /// context. Providers must sign these bytes rather than <see cref="SigningHash" />; a provider that signs the hash text
-    /// produces a signature that fails version 1 verification. When no input was supplied, this returns the pre-6.0 input
-    /// from <see cref="GovernanceSignatureInput.CreateLegacy" />. The supplied value is copied.
+    /// produces a signature that fails version 1 verification. When no input was supplied, this returns the pre-6.0 hash-only input
+    /// (the UTF-8 text of <see cref="SigningHash" />). The supplied value is copied.
     /// </remarks>
     public ReadOnlyMemory<byte> SignatureInput
     {
-#pragma warning disable ASIB902 // Retained internal fallback for pre-6.0 provider-request compatibility.
-        get => signatureInput ?? GovernanceSignatureInput.CreateLegacy(SigningHash);
-#pragma warning restore ASIB902
+        get => signatureInput ?? GovernanceSignatureInput.CreateLegacyHashOnly(SigningHash);
         init => signatureInput = value.IsEmpty ? null : [.. value.Span];
     }
 

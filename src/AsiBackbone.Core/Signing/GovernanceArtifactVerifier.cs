@@ -143,16 +143,14 @@ public static class GovernanceArtifactVerifier
         SignatureVerificationResult versionOneResult,
         CancellationToken cancellationToken)
     {
-#pragma warning disable ASIB902 // Explicit legacy-verification path requested by the host.
         SignatureVerificationResult legacyResult = await verificationService
             .VerifyAsync(
                 CreateVerificationRequest(
                     artifact,
                     context,
-                    GovernanceSignatureInput.CreateLegacy(artifact.SigningHash)),
+                    GovernanceSignatureInput.CreateLegacyHashOnly(artifact.SigningHash)),
                 cancellationToken)
             .ConfigureAwait(false);
-#pragma warning restore ASIB902
 
         return !legacyResult.IsValid
             ? versionOneResult

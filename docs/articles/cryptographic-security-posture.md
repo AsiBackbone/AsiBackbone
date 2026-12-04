@@ -217,8 +217,9 @@ VerificationPolicyContext historicalReview = VerificationPolicyContext.Default.W
 ```
 
 With the opt-in, an invalid-signature result is retried once against the hash-only input. A signature accepted that way authenticates the canonical payload hash only, so it cannot satisfy `ExpectedPolicyVersion` or `ExpectedPolicyHash`; such pins deny with `UntrustedSigningContext` and `signature.policy-context-not-authenticated`. Use the opt-in for historical review paths, not for new execution decisions. The opt-in is supported and is not
-planned for removal, so evidence signed before 6.0 stays verifiable for its retention period. Producing new hash-only
-input with `GovernanceSignatureInput.CreateLegacy(...)` is deprecated in the `7.x` line with `ASIB902`; see the
+planned for removal, so evidence signed before 6.0 stays verifiable for its retention period. The public
+`GovernanceSignatureInput.CreateLegacy(...)` factory for producing new hash-only input, deprecated in `7.x` with
+`ASIB902`, is removed in `8.0`; the verifier builds the legacy input internally. See the
 [ASIB902 migration guide](asib902-legacy-signature-input.md).
 
 ## Audit chains and anchoring

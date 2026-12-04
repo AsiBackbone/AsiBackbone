@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using AsiBackbone.Core.Actors;
 using AsiBackbone.Core.Audit;
 using AsiBackbone.Core.Signing;
@@ -293,11 +294,10 @@ public sealed class SignatureInputBindingTests
             ArgumentNullException.ThrowIfNull(request);
             cancellationToken.ThrowIfCancellationRequested();
 
-#pragma warning disable ASIB902 // Test double deliberately emits the pre-6.0 signature form.
+            // The test double deliberately emits the pre-6.0 hash-only signature form.
             ReadOnlyMemory<byte> input = signLegacyInput
-                ? GovernanceSignatureInput.CreateLegacy(request.SigningHash)
+                ? Encoding.UTF8.GetBytes(request.SigningHash)
                 : request.SignatureInput;
-#pragma warning restore ASIB902
             Dictionary<string, string> metadata = new(request.Metadata, StringComparer.Ordinal);
 
             if (returnedPolicyVersionOverride is not null)

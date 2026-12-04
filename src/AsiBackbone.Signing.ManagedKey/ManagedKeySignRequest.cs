@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Text;
 using AsiBackbone.Core.Signing;
 
 namespace AsiBackbone.Signing.ManagedKey;
@@ -87,9 +88,7 @@ public sealed class ManagedKeySignRequest
     /// </remarks>
     public ReadOnlyMemory<byte> SignatureInput
     {
-#pragma warning disable ASIB902 // Retained internal fallback for pre-6.0 provider-request compatibility.
-        get => signatureInput ?? GovernanceSignatureInput.CreateLegacy(SigningHash);
-#pragma warning restore ASIB902
+        get => signatureInput ?? Encoding.UTF8.GetBytes(SigningHash);
         init => signatureInput = value.IsEmpty ? null : [.. value.Span];
     }
 

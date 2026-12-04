@@ -6,6 +6,8 @@ namespace AsiBackbone.AspNetCore.Outbox;
 /// <remarks>
 /// The hosted worker is local to the process in which it is registered. In horizontally scaled deployments, each
 /// replica may run its own worker unless the host disables extra replicas, partitions work, or adds durable claiming.
+/// Drain timestamps come from the registered <see cref="TimeProvider" />; register a custom provider to control the
+/// clock in tests.
 /// </remarks>
 public sealed class GovernanceOutboxDrainWorkerOptions
 {
@@ -41,29 +43,6 @@ public sealed class GovernanceOutboxDrainWorkerOptions
     /// Gets or sets the delay after an unexpected worker-level failure before the next drain pass is attempted.
     /// </summary>
     public TimeSpan FailureDelay { get; set; } = TimeSpan.FromSeconds(30);
-
-    /// <summary>
-    /// The default <see cref="RetryClock" /> value. The worker recognizes it by reference and reads the registered
-    /// <see cref="TimeProvider" /> instead.
-    /// </summary>
-    internal static readonly Func<DateTimeOffset> DefaultRetryClock = static () => DateTimeOffset.UtcNow;
-
-    /// <summary>
-    /// Obsolete. Gets or sets the legacy clock used to timestamp a hosted drain cycle.
-    /// </summary>
-    /// <remarks>
-    /// Register a <see cref="TimeProvider" /> instead. While this property keeps its default value, the worker reads the
-    /// registered provider and passes that timestamp to the drain. Assigning a custom delegate instead supplies the
-    /// explicit timestamp for the whole drain cycle, including retry-ready checks, claim timing, and persisted drain
-    /// transitions. Other <see cref="TimeProvider" /> consumers continue to read the registered provider and can therefore
-    /// disagree with the custom delegate. The warning remains non-error in the 7.x line; removal is planned for the next
-    /// permitted major version.
-    /// </remarks>
-    [Obsolete(
-        "RetryClock bypasses the registered TimeProvider for the entire hosted drain cycle and can diverge from other TimeProvider consumers. Register a TimeProvider instead. Planned removal in 8.0.",
-        DiagnosticId = "ASIB903",
-        UrlFormat = "https://asibackbone.github.io/AsiBackbone/articles/asib903-outbox-retry-clock.html")]
-    public Func<DateTimeOffset> RetryClock { get; set; } = DefaultRetryClock;
 
     /// <summary>
     /// Gets or sets a value indicating whether a final drain pass should be attempted during host shutdown.
@@ -104,12 +83,5 @@ public sealed class GovernanceOutboxDrainWorkerOptions
         {
             throw new InvalidOperationException("Governance outbox drain shutdown timeout must be greater than zero.");
         }
-
-#pragma warning disable ASIB903 // Validation keeps rejecting a null delegate while the obsolete property exists.
-        if (RetryClock is null)
-        {
-            throw new InvalidOperationException("Governance outbox drain retry clock must be configured.");
-        }
-#pragma warning restore ASIB903
     }
 }

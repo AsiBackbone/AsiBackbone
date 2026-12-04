@@ -91,36 +91,22 @@ public sealed class CapabilityGrantValidationProfileTests
     }
 
     /// <summary>
-    /// Verifies that the binary-compatible legacy overload fails closed instead of creating an unbound execution profile.
+    /// Verifies that the unbound execution-boundary factory removed in 8.0 (formerly <c>ASIB901</c>) stays removed, so the
+    /// only public execution-boundary factory requires authoritative binding expectations.
     /// </summary>
     [Fact]
-    public void LegacyCreateExecutionBoundaryOverloadFailsClosed()
+    public void ExecutionBoundaryFactoriesRequireBindingExpectations()
     {
-#pragma warning disable ASIB901 // Exercise the retained runtime compatibility behavior intentionally.
-        _ = Assert.Throws<InvalidOperationException>(() =>
-            CapabilityGrantValidationOptions.CreateExecutionBoundary());
-        _ = Assert.Throws<InvalidOperationException>(() =>
-            CapabilityGrantValidationOptions.CreateExecutionBoundary(null));
-#pragma warning restore ASIB901
-    }
+        System.Reflection.MethodInfo[] methods = typeof(CapabilityGrantValidationOptions).GetMethods(
+            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
 
-    /// <summary>
-    /// Verifies that the retained legacy execution-boundary factory surfaces its migration path at compile time.
-    /// </summary>
-    [Fact]
-    public void LegacyCreateExecutionBoundaryOverloadCarriesNonErrorObsoleteDiagnostic()
-    {
-        System.Reflection.MethodInfo method = Assert.Single(typeof(CapabilityGrantValidationOptions)
-                .GetMethods()
-                , candidate => candidate.Name == nameof(CapabilityGrantValidationOptions.CreateExecutionBoundary));
+        Assert.DoesNotContain(methods, candidate => candidate.Name == "CreateExecutionBoundary");
 
-        ObsoleteAttribute obsolete = Assert.IsType<ObsoleteAttribute>(
-            Assert.Single(method.GetCustomAttributes(typeof(ObsoleteAttribute), inherit: false)));
-
-        Assert.False(obsolete.IsError);
-        Assert.Equal("ASIB901", obsolete.DiagnosticId);
-        Assert.Contains(nameof(CapabilityGrantValidationOptions.CreateBoundExecutionBoundary), obsolete.Message, StringComparison.Ordinal);
-        Assert.Contains(nameof(CapabilityGrantBindingExpectations), obsolete.Message, StringComparison.Ordinal);
+        System.Reflection.MethodInfo method = Assert.Single(
+            methods,
+            candidate => candidate.Name.Contains("ExecutionBoundary", StringComparison.Ordinal));
+        Assert.Equal(nameof(CapabilityGrantValidationOptions.CreateBoundExecutionBoundary), method.Name);
+        Assert.Equal(typeof(CapabilityGrantBindingExpectations), method.GetParameters()[0].ParameterType);
     }
 
     /// <summary>

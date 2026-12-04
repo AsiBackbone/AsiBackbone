@@ -1,4 +1,3 @@
-#pragma warning disable ASIB903 // These tests pin drain time through the obsolete RetryClock compatibility path.
 using AsiBackbone.AspNetCore.Outbox;
 using AsiBackbone.Core.Emissions;
 using AsiBackbone.Core.Outbox;
@@ -77,7 +76,6 @@ public sealed class AsiBackboneGovernanceOutboxDrainRuntimeOptionsTests
             BatchSize = 1,
             PollingInterval = TimeSpan.FromDays(1),
             FailureDelay = TimeSpan.FromDays(1),
-            RetryClock = static () => DateTimeOffset.UtcNow,
             ShutdownDrainTimeout = TimeSpan.FromSeconds(1),
         };
     }

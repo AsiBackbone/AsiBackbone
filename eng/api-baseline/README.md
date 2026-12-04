@@ -81,6 +81,13 @@ member up by one. The baselines record the new values, and exact `CP0011` entrie
 the Core package compatibility suppression file cover the shift. No public type or
 member is renamed or removed in 7.0. See `docs/articles/upgrade-600-to-700.md`.
 
+Issue #929 removes the three members deprecated in `7.1.0` at the 8.0 major boundary:
+`CapabilityGrantValidationOptions.CreateExecutionBoundary(...)` (`ASIB901`),
+`GovernanceSignatureInput.CreateLegacy(string)` (`ASIB902`), and
+`GovernanceOutboxDrainWorkerOptions.RetryClock` (`ASIB903`). The Core and ASP.NET Core baselines drop exactly those
+rows, and exact `CP0002` entries in the Core and ASP.NET Core package compatibility suppression files allow the
+removals against the `7.x` package-validation baseline. See `docs/articles/upgrade-700-to-800.md`.
+
 A baseline update is an approval artifact, not an approval mechanism. First
 classify the API change under the project's Semantic Versioning policy. Additive
 stable API requires at least a minor release; a breaking stable API change

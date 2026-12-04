@@ -76,39 +76,31 @@ public sealed class GovernanceSignatureInputTests
     }
 
     /// <summary>
-    /// Verifies that the legacy input is the UTF-8 text of the trimmed signing hash, and differs from the version 1 input.
+    /// Verifies that the legacy input a request falls back to is the UTF-8 text of the trimmed signing hash, and differs
+    /// from the version 1 input.
     /// </summary>
     [Fact]
-    public void CreateLegacyIsTheSigningHashTextAndDiffersFromV1()
+    public void LegacyFallbackIsTheSigningHashTextAndDiffersFromV1()
     {
         CanonicalPayloadHash hash = CreateHash();
 
-#pragma warning disable ASIB902 // Exercise the retained pre-6.0 compatibility input intentionally.
-        ReadOnlyMemory<byte> legacyInput = GovernanceSignatureInput.CreateLegacy(" 0123abcd ");
-#pragma warning restore ASIB902
+        ReadOnlyMemory<byte> legacyInput = new SigningRequest(" 0123abcd ", "SHA-256").SignatureInput;
 
         Assert.Equal("0123abcd", Encoding.UTF8.GetString(legacyInput.Span));
         Assert.False(legacyInput.Span.SequenceEqual(GovernanceSignatureInput.CreateV1(hash).Span));
     }
 
     /// <summary>
-    /// Verifies that the pre-6.0 input factory surfaces the ASIB902 migration warning without making it an error.
+    /// Verifies that the public pre-6.0 input factory removed in 8.0 (formerly <c>ASIB902</c>) stays removed, leaving
+    /// <see cref="GovernanceSignatureInput.CreateV1" /> as the only public signature input factory.
     /// </summary>
     [Fact]
-    public void CreateLegacyCarriesNonErrorObsoleteDiagnostic()
+    public void PublicSignatureInputFactoryIsVersionOneOnly()
     {
-        System.Reflection.MethodInfo method = Assert.Single(
-            typeof(GovernanceSignatureInput).GetMethods(),
-            candidate => candidate.Name == nameof(GovernanceSignatureInput.CreateLegacy));
+        System.Reflection.MethodInfo method = Assert.Single(typeof(GovernanceSignatureInput).GetMethods(
+            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static));
 
-        ObsoleteAttribute obsolete = Assert.IsType<ObsoleteAttribute>(
-            Assert.Single(method.GetCustomAttributes(typeof(ObsoleteAttribute), inherit: false)));
-
-        Assert.False(obsolete.IsError);
-        Assert.Equal("ASIB902", obsolete.DiagnosticId);
-        Assert.Contains(nameof(GovernanceSignatureInput.CreateV1), obsolete.Message, StringComparison.Ordinal);
-        Assert.Contains(nameof(VerificationPolicyContext.WithLegacySignatureInputAllowed), obsolete.Message, StringComparison.Ordinal);
-        Assert.Contains("8.0", obsolete.Message, StringComparison.Ordinal);
+        Assert.Equal(nameof(GovernanceSignatureInput.CreateV1), method.Name);
     }
 
     /// <summary>

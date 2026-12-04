@@ -24,7 +24,7 @@ public sealed class SignatureInputRequestAnalyzer : DiagnosticAnalyzer
 
     /// <remarks>
     /// Each of these request types falls back to the pre-6.0 hash-only signature input when <c>SignatureInput</c> is not
-    /// set. The fallback is internal, so it never surfaces the <c>ASIB902</c> deprecation warning on its own.
+    /// set. The fallback is internal and produces no compiler diagnostic of its own, so this analyzer reports it.
     /// </remarks>
     private static readonly string[] RequestTypeNames =
     [

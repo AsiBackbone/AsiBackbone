@@ -89,7 +89,7 @@ public sealed class VerificationPolicyContext
     /// </summary>
     /// <remarks>
     /// Defaults to <see langword="false" />. When enabled, an artifact whose version 1 verification fails as an invalid
-    /// signature is verified again against <see cref="GovernanceSignatureInput.CreateLegacy" />. A legacy signature
+    /// signature is verified again against the pre-6.0 hash-only input (the UTF-8 text of the signing hash). A legacy signature
     /// authenticates the canonical payload hash only, so it cannot satisfy <see cref="ExpectedPolicyVersion" /> or
     /// <see cref="ExpectedPolicyHash" />; such pins deny with <c>signature.policy-context-not-authenticated</c>.
     /// </remarks>
@@ -104,8 +104,8 @@ public sealed class VerificationPolicyContext
     /// <para>
     /// This opt-in is a supported verification path, not a deprecated one. Governance evidence signed before 6.0 must
     /// stay verifiable for its audit-retention period, and removing this method would leave no way to verify it.
-    /// Producing new hash-only signatures is deprecated separately through
-    /// <see cref="GovernanceSignatureInput.CreateLegacy" /> (<c>ASIB902</c>).
+    /// The public factory that produced new hash-only signature input, <c>GovernanceSignatureInput.CreateLegacy</c>
+    /// (<c>ASIB902</c>), was removed in 8.0; this opt-in keeps the internal pre-6.0 verification path available.
     /// </para>
     /// </remarks>
     /// <returns>A context identical to this one with <see cref="AllowLegacySignatureInput" /> set.</returns>

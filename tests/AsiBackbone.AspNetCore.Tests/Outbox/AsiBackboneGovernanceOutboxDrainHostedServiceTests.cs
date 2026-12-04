@@ -1,4 +1,3 @@
-#pragma warning disable ASIB903 // These tests pin drain time through the obsolete RetryClock compatibility path.
 using System.Collections.Concurrent;
 using AsiBackbone.AspNetCore.DependencyInjection;
 using AsiBackbone.AspNetCore.Outbox;
@@ -32,7 +31,6 @@ public sealed class AsiBackboneGovernanceOutboxDrainHostedServiceTests
         {
             options.BatchSize = 7;
             options.PollingInterval = TimeSpan.FromSeconds(5);
-            options.RetryClock = () => new DateTimeOffset(2026, 6, 15, 18, 0, 0, TimeSpan.Zero);
         });
 
         using ServiceProvider provider = services.BuildServiceProvider();
@@ -43,7 +41,6 @@ public sealed class AsiBackboneGovernanceOutboxDrainHostedServiceTests
         Assert.True(options.Enabled);
         Assert.Equal(7, options.BatchSize);
         Assert.Equal(TimeSpan.FromSeconds(5), options.PollingInterval);
-        Assert.Equal(new DateTimeOffset(2026, 6, 15, 18, 0, 0, TimeSpan.Zero), options.RetryClock());
     }
 
     /// <summary>
@@ -168,13 +165,16 @@ public sealed class AsiBackboneGovernanceOutboxDrainHostedServiceTests
         var emitter = new ThrowingGovernanceEmitter();
         store.EntryFailed += (_, _) => failedEmission.TrySetResult();
         GovernanceOutboxEntry entry = await store.EnqueueAsync(CreateEnvelope("provider-failure"), TestContext.Current.CancellationToken);
-        DateTimeOffset retryClock = new(2026, 6, 15, 18, 15, 0, TimeSpan.Zero);
-        using ServiceProvider provider = BuildProvider(store, emitter, options =>
-        {
-            options.BatchSize = 1;
-            options.PollingInterval = TimeSpan.FromMinutes(5);
-            options.RetryClock = () => retryClock;
-        });
+        DateTimeOffset drainUtc = new(2026, 6, 15, 18, 15, 0, TimeSpan.Zero);
+        using ServiceProvider provider = BuildProvider(
+            store,
+            emitter,
+            options =>
+            {
+                options.BatchSize = 1;
+                options.PollingInterval = TimeSpan.FromMinutes(5);
+            },
+            new FixedTimeProvider(drainUtc));
         IHostedService hostedService = Assert.Single(provider.GetServices<IHostedService>());
 
         await hostedService.StartAsync(TestContext.Current.CancellationToken);
@@ -187,7 +187,7 @@ public sealed class AsiBackboneGovernanceOutboxDrainHostedServiceTests
         Assert.Equal(GovernanceEmissionStatus.RetryableFailure, storedEntry.Status);
         Assert.Equal(1, storedEntry.RetryCount);
         Assert.Equal("emission.exception", storedEntry.LastError?.Code);
-        Assert.Equal(retryClock.AddMinutes(1), storedEntry.NextRetryUtc);
+        Assert.Equal(drainUtc.AddMinutes(1), storedEntry.NextRetryUtc);
     }
 
     /// <summary>
@@ -250,10 +250,16 @@ public sealed class AsiBackboneGovernanceOutboxDrainHostedServiceTests
     private static ServiceProvider BuildProvider(
         IGovernanceOutboxStore store,
         IGovernanceEmitter emitter,
-        Action<GovernanceOutboxDrainWorkerOptions> configure)
+        Action<GovernanceOutboxDrainWorkerOptions> configure,
+        TimeProvider? timeProvider = null)
     {
         ServiceCollection services = new();
         _ = services.AddLogging();
+        if (timeProvider is not null)
+        {
+            _ = services.AddSingleton(timeProvider);
+        }
+
         _ = services.AddSingleton(store);
         _ = services.AddSingleton(emitter);
         _ = services.Configure<GovernanceOutboxOptions>(outboxOptions => outboxOptions.UseClaimLeases = false);
@@ -444,6 +450,14 @@ public sealed class AsiBackboneGovernanceOutboxDrainHostedServiceTests
             return entries.TryGetValue(normalizedOutboxEntryId, out GovernanceOutboxEntry? entry)
                 ? ValueTask.FromResult(entry)
                 : throw new InvalidOperationException($"Outbox entry '{normalizedOutboxEntryId}' was not found.");
+        }
+    }
+
+    private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow()
+        {
+            return utcNow;
         }
     }
 }

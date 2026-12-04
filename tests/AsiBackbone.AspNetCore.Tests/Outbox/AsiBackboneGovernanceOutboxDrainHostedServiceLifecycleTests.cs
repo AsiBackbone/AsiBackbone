@@ -1,4 +1,3 @@
-#pragma warning disable ASIB903 // These tests cover the obsolete RetryClock compatibility path.
 using AsiBackbone.AspNetCore.Outbox;
 using AsiBackbone.Core.Emissions;
 using AsiBackbone.Core.Outbox;
@@ -125,17 +124,17 @@ public sealed class AsiBackboneGovernanceOutboxDrainHostedServiceLifecycleTests
     }
 
     /// <summary>
-    /// Verifies that retry-clock values are normalized to UTC before the drain queries retry-ready entries.
+    /// Verifies that drain time read from the registered <see cref="TimeProvider" /> is normalized to UTC before the drain
+    /// queries retry-ready entries.
     /// </summary>
     /// <returns>A task that represents the asynchronous test operation.</returns>
     [Fact]
-    public async Task RetryClockIsNormalizedToUtcBeforeDrainInvocation()
+    public async Task DrainTimeIsNormalizedToUtcBeforeDrainInvocation()
     {
         DateTimeOffset retryClock = new(2026, 7, 11, 18, 30, 0, TimeSpan.FromHours(5.5));
         GovernanceOutboxDrainWorkerOptions options = CreateOptions();
-        options.RetryClock = () => retryClock;
         options.PollingInterval = TimeSpan.FromDays(1);
-        using WorkerHarness harness = CreateHarness(options);
+        using WorkerHarness harness = CreateHarness(options, timeProvider: new FixedTimeProvider(retryClock));
 
         await harness.Service.StartAsync(TestContext.Current.CancellationToken);
         DateTimeOffset observedRetryUtc = await WaitAsync(harness.Store.WaitForRetryReadyAsync());
@@ -146,15 +145,14 @@ public sealed class AsiBackboneGovernanceOutboxDrainHostedServiceLifecycleTests
     }
 
     /// <summary>
-    /// Verifies that the registered <see cref="TimeProvider" /> supplies the drain time while the retry clock keeps its default.
+    /// Verifies that the registered <see cref="TimeProvider" /> supplies the drain time.
     /// </summary>
     /// <returns>A task that represents the asynchronous test operation.</returns>
     [Fact]
-    public async Task TimeProviderSuppliesDrainTimeWhenRetryClockIsDefault()
+    public async Task TimeProviderSuppliesDrainTime()
     {
         DateTimeOffset providerUtc = new(2026, 9, 21, 14, 0, 0, TimeSpan.Zero);
         GovernanceOutboxDrainWorkerOptions options = CreateOptions();
-        options.RetryClock = GovernanceOutboxDrainWorkerOptions.DefaultRetryClock;
         using WorkerHarness harness = CreateHarness(options, timeProvider: new FixedTimeProvider(providerUtc));
 
         await harness.Service.StartAsync(TestContext.Current.CancellationToken);
@@ -165,34 +163,16 @@ public sealed class AsiBackboneGovernanceOutboxDrainHostedServiceLifecycleTests
     }
 
     /// <summary>
-    /// Verifies that a custom retry clock still takes precedence over the registered <see cref="TimeProvider" />.
-    /// </summary>
-    /// <returns>A task that represents the asynchronous test operation.</returns>
-    [Fact]
-    public async Task CustomRetryClockTakesPrecedenceOverTimeProvider()
-    {
-        DateTimeOffset providerUtc = new(2026, 9, 21, 14, 0, 0, TimeSpan.Zero);
-        DateTimeOffset customUtc = new(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
-        GovernanceOutboxDrainWorkerOptions options = CreateOptions();
-        options.RetryClock = () => customUtc;
-        using WorkerHarness harness = CreateHarness(options, timeProvider: new FixedTimeProvider(providerUtc));
-
-        await harness.Service.StartAsync(TestContext.Current.CancellationToken);
-        DateTimeOffset observedRetryUtc = await WaitAsync(harness.Store.WaitForRetryReadyAsync());
-        await StopAsync(harness.Service);
-
-        Assert.Equal(customUtc, observedRetryUtc);
-    }
-
-    /// <summary>
-    /// Verifies that new worker options default to the retry clock the worker treats as deferring to <see cref="TimeProvider" />.
+    /// Verifies that the worker options no longer expose a clock of their own (the <c>RetryClock</c> property was removed in
+    /// 8.0, formerly <c>ASIB903</c>), so the registered <see cref="TimeProvider" /> is the only drain clock.
     /// </summary>
     [Fact]
-    public void RetryClockDefaultsToTimeProviderSentinel()
+    public void WorkerOptionsExposeNoClockDelegate()
     {
-        Assert.Same(
-            GovernanceOutboxDrainWorkerOptions.DefaultRetryClock,
-            new GovernanceOutboxDrainWorkerOptions().RetryClock);
+        Assert.Null(typeof(GovernanceOutboxDrainWorkerOptions).GetProperty("RetryClock"));
+        Assert.DoesNotContain(
+            typeof(GovernanceOutboxDrainWorkerOptions).GetProperties(),
+            property => property.PropertyType == typeof(Func<DateTimeOffset>));
     }
 
     /// <summary>
@@ -329,7 +309,6 @@ public sealed class AsiBackboneGovernanceOutboxDrainHostedServiceLifecycleTests
             BatchSize = 1,
             PollingInterval = TimeSpan.FromDays(1),
             FailureDelay = TimeSpan.FromDays(1),
-            RetryClock = static () => DateTimeOffset.UtcNow,
             ShutdownDrainTimeout = TimeSpan.FromSeconds(1),
         };
     }

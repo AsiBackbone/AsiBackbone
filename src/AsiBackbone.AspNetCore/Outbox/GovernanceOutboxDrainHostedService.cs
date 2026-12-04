@@ -19,7 +19,7 @@ namespace AsiBackbone.AspNetCore.Outbox;
 /// <param name="scopeFactory">The factory used to create a scope for each drain cycle.</param>
 /// <param name="optionsMonitor">The monitored worker options.</param>
 /// <param name="logger">The worker logger.</param>
-/// <param name="timeProvider">The clock used for drain timestamps unless <see cref="GovernanceOutboxDrainWorkerOptions.RetryClock" /> has been assigned a custom delegate. Defaults to <see cref="TimeProvider.System" />; dependency injection supplies a registered <see cref="TimeProvider" />.</param>
+/// <param name="timeProvider">The clock used for drain timestamps. Defaults to <see cref="TimeProvider.System" />; dependency injection supplies a registered <see cref="TimeProvider" />.</param>
 public sealed class GovernanceOutboxDrainHostedService(
     IServiceScopeFactory scopeFactory,
     IOptionsMonitor<GovernanceOutboxDrainWorkerOptions> optionsMonitor,
@@ -179,7 +179,7 @@ public sealed class GovernanceOutboxDrainHostedService(
 
         using IServiceScope scope = scopeFactory.CreateScope();
         GovernanceOutboxDrain drain = scope.ServiceProvider.GetRequiredService<GovernanceOutboxDrain>();
-        DateTimeOffset retryUtc = ResolveDrainUtc(options);
+        DateTimeOffset retryUtc = ResolveDrainUtc();
         IReadOnlyList<GovernanceOutboxEntry> drainedEntries = await drain.DrainAsync(
             retryUtc,
             options.BatchSize,
@@ -241,19 +241,12 @@ public sealed class GovernanceOutboxDrainHostedService(
     /// Resolves the drain timestamp for one drain cycle.
     /// </summary>
     /// <remarks>
-    /// A custom <see cref="GovernanceOutboxDrainWorkerOptions.RetryClock" /> (obsolete, <c>ASIB903</c>) is honored for compatibility. While it keeps
-    /// its default value, the registered <see cref="TimeProvider" /> supplies the time, so the worker, the drain, and the
-    /// signing providers read one clock.
+    /// The registered <see cref="TimeProvider" /> is the only clock, so the worker, the drain, and the signing providers
+    /// read one clock.
     /// </remarks>
-    private DateTimeOffset ResolveDrainUtc(GovernanceOutboxDrainWorkerOptions options)
+    private DateTimeOffset ResolveDrainUtc()
     {
-#pragma warning disable ASIB903 // A custom delegate is still honored for compatibility during the 7.x deprecation window.
-        DateTimeOffset utcNow = ReferenceEquals(options.RetryClock, GovernanceOutboxDrainWorkerOptions.DefaultRetryClock)
-            ? timeProvider.GetUtcNow()
-            : options.RetryClock();
-#pragma warning restore ASIB903
-
-        return utcNow.ToUniversalTime();
+        return timeProvider.GetUtcNow().ToUniversalTime();
     }
 
     private static TaskCompletionSource CreateOptionsChangedSource()

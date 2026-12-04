@@ -4,6 +4,14 @@ This area keeps release and upgrade information easy to reach without mixing the
 
 Current package/runtime behavior is documented in the product articles and generated API reference. Release notes and verification records below are preserved for version-specific traceability.
 
+## Next major version (8.0, in development)
+
+The next major version is under development on the `release/8.0.0` branch. It will not be tagged before 2027-03-26.
+
+- [8.0.0 Release Notes (draft)](../articles/release-notes-800.md)
+- [8.0.0 Release Readiness Record (draft)](../articles/release-readiness-800.md)
+- [Upgrade from 7.x to 8.0](../articles/upgrade-700-to-800.md), including the removal of `ASIB901`–`ASIB903`
+
 ## Current release
 
 Stable package family: `7.x`. Current release: `7.5.6`.

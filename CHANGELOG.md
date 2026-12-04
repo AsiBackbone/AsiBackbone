@@ -6,6 +6,23 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Removed
+
+- **Breaking (8.0):** Removed the three public compatibility members deprecated in `7.1.0` (#929). See
+  [Upgrade from 7.x to 8.0](docs/articles/upgrade-700-to-800.md).
+  - `CapabilityGrantValidationOptions.CreateExecutionBoundary(...)` (`ASIB901`). It already failed closed; use
+    `CreateBoundExecutionBoundary(CapabilityGrantBindingExpectations, ...)`.
+  - `GovernanceSignatureInput.CreateLegacy(string)` (`ASIB902`). Use `CreateV1(...)`. Verification of evidence signed
+    before 6.0 through `VerificationPolicyContext.WithLegacySignatureInputAllowed()` is unchanged; the verifier builds
+    the hash-only input internally.
+  - `GovernanceOutboxDrainWorkerOptions.RetryClock` (`ASIB903`). The hosted outbox drain worker reads the registered
+    `TimeProvider` exclusively, and `Validate()` no longer checks a clock delegate.
+
+  The public API baselines drop exactly these members, and exact `CP0002` entries in the Core and ASP.NET Core
+  `CompatibilitySuppressions.xml` files record them as intentional 8.0 breaks. Package validation stays enabled for all
+  other changes. Obsolete-member tests and every `ASIB901`–`ASIB903` suppression are removed; replacement,
+  pre-6.0 verification, and `TimeProvider` drain-clock coverage is kept.
+
 ### Added
 
 - Added an OWASP ZAP DAST smoke job for the runnable plain ASP.NET Core sample and a disposable host generated from

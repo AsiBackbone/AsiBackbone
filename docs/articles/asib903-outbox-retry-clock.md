@@ -1,5 +1,7 @@
 # ASIB903: Outbox Drain Retry Clock
 
+> Historical 7.x diagnostic guide. `GovernanceOutboxDrainWorkerOptions.RetryClock` and its `ASIB903` diagnostic metadata are removed in 8.0 (#929); the hosted worker reads the registered `TimeProvider` exclusively. See the [7.x to 8.0 upgrade guide](upgrade-700-to-800.md#asib903-governanceoutboxdrainworkeroptionsretryclock-is-removed).
+
 `ASIB903` is reported when source code reads or assigns `GovernanceOutboxDrainWorkerOptions.RetryClock`.
 
 The property remains available in the `7.x` line, and a custom delegate is still honored. `ASIB903` is a compiler warning, but projects that enable `TreatWarningsAsErrors` will fail to build until the affected code is migrated or the diagnostic is narrowly suppressed.
@@ -31,8 +33,8 @@ builder.Services.AddAsiBackboneGovernanceOutboxDrainWorker(options =>
 
 Tests that pinned the drain time through `RetryClock` should register a fake `TimeProvider`, such as `FakeTimeProvider` from the `Microsoft.Extensions.TimeProvider.Testing` package, instead.
 
-## Removal target
+## Removal in 8.0
 
-`RetryClock` is planned for removal in `8.0`, subject to the repository's [deprecation and major-release policy](api-compatibility-and-semver.md#deprecation-and-major-release-policy). It remains available throughout the required `7.x` deprecation window.
+`RetryClock` is removed in `8.0`, after the deprecation window required by the repository's [deprecation and major-release policy](api-compatibility-and-semver.md#deprecation-and-major-release-policy). The worker now reads the registered `TimeProvider` exclusively, falling back to `TimeProvider.System` when none is registered, and `Validate()` no longer checks a clock delegate.
 
-Do not suppress `ASIB903` globally. Keep any suppression scoped to the code that still assigns a custom delegate, and remove it once that code registers a `TimeProvider`.
+Remove any `ASIB903` suppressions once the code registers a `TimeProvider`; they have no effect in 8.0.

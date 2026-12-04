@@ -4,6 +4,15 @@
 - name: Major Version History and Upgrade Cost
   href: ../articles/major-version-history.md
 
+- name: 8.0.0 (In Preparation)
+  items:
+    - name: 8.0.0 Release Notes (draft)
+      href: ../articles/release-notes-800.md
+    - name: 8.0.0 Release Readiness Record (draft)
+      href: ../articles/release-readiness-800.md
+    - name: Upgrade from 7.x to 8.0
+      href: ../articles/upgrade-700-to-800.md
+
 - name: Current Release
   items:
     - name: 7.5.6 Release Notes

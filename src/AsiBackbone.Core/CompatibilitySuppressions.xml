@@ -1,0 +1,22 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
+<!-- Issue #929: intentional 8.0 removal of the members deprecated in 7.1.0 as
+     ASIB901 (CapabilityGrantValidationOptions.CreateExecutionBoundary) and ASIB902 (GovernanceSignatureInput.CreateLegacy).
+     Exact baseline targets only; all other package compatibility checks remain enabled.
+     See docs/articles/upgrade-700-to-800.md. -->
+<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:AsiBackbone.Core.CapabilityGrants.CapabilityGrantValidationOptions.CreateExecutionBoundary(System.String,System.String,System.Collections.Generic.IEnumerable{System.String},System.Nullable{System.DateTimeOffset},System.String,System.String,System.String,System.String,System.String,System.String,System.Boolean,System.Boolean,System.Int32,System.TimeSpan,System.String,System.String,System.String,System.String,System.String,System.String,AsiBackbone.Core.Signing.CanonicalPayloadOptions)</Target>
+    <Left>lib/net10.0/AsiBackbone.Core.dll</Left>
+    <Right>lib/net10.0/AsiBackbone.Core.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:AsiBackbone.Core.Signing.GovernanceSignatureInput.CreateLegacy(System.String)</Target>
+    <Left>lib/net10.0/AsiBackbone.Core.dll</Left>
+    <Right>lib/net10.0/AsiBackbone.Core.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+</Suppressions>

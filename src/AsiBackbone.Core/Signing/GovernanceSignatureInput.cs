@@ -77,18 +77,14 @@ public static class GovernanceSignatureInput
     /// Creates the pre-6.0 signature input: the UTF-8 text of the signing hash alone.
     /// </summary>
     /// <remarks>
-    /// This input authenticates the canonical payload hash only. Core uses it for artifacts signed before 6.0 when a
-    /// verification context explicitly opts in through
-    /// <see cref="VerificationPolicyContext.WithLegacySignatureInputAllowed" />, and as the fallback for provider requests
-    /// constructed without an explicit signature input.
+    /// This input authenticates the canonical payload hash only. The public factory was removed in 8.0 (formerly
+    /// <c>ASIB902</c>). Core keeps this internal path for artifacts signed before 6.0 when a verification context
+    /// explicitly opts in through <see cref="VerificationPolicyContext.WithLegacySignatureInputAllowed" />, and as the
+    /// fallback for provider requests constructed without an explicit signature input.
     /// </remarks>
     /// <param name="signingHash">The canonical payload hash value.</param>
     /// <returns>The UTF-8 bytes of the trimmed signing hash.</returns>
-    [Obsolete(
-        "CreateLegacy produces the pre-6.0 hash-only signature input and is retained only for migration compatibility. Use CreateV1(CanonicalPayloadHash, IReadOnlyDictionary<string, string>?) for new signing and verification. To verify artifacts signed before 6.0, use GovernanceArtifactVerifier with VerificationPolicyContext.WithLegacySignatureInputAllowed(). Planned removal in 8.0.",
-        DiagnosticId = "ASIB902",
-        UrlFormat = "https://asibackbone.github.io/AsiBackbone/articles/asib902-legacy-signature-input.html")]
-    public static ReadOnlyMemory<byte> CreateLegacy(string signingHash)
+    internal static ReadOnlyMemory<byte> CreateLegacyHashOnly(string signingHash)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(signingHash);
 

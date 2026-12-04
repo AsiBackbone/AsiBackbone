@@ -1,0 +1,22 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
+<!-- Issue #929: intentional 8.0 removal of the members deprecated in 7.1.0 as
+     ASIB903 (GovernanceOutboxDrainWorkerOptions.RetryClock accessors).
+     Exact baseline targets only; all other package compatibility checks remain enabled.
+     See docs/articles/upgrade-700-to-800.md. -->
+<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:AsiBackbone.AspNetCore.Outbox.GovernanceOutboxDrainWorkerOptions.get_RetryClock</Target>
+    <Left>lib/net10.0/AsiBackbone.AspNetCore.dll</Left>
+    <Right>lib/net10.0/AsiBackbone.AspNetCore.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:AsiBackbone.AspNetCore.Outbox.GovernanceOutboxDrainWorkerOptions.set_RetryClock(System.Func{System.DateTimeOffset})</Target>
+    <Left>lib/net10.0/AsiBackbone.AspNetCore.dll</Left>
+    <Right>lib/net10.0/AsiBackbone.AspNetCore.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+</Suppressions>
