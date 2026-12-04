@@ -149,6 +149,10 @@ jobs:
         shell: pwsh
         run: ./scripts/Test-ReleaseEvidence.ps1
 
+      - name: Test NuGet.org repository-signature checks
+        shell: pwsh
+        run: ./scripts/Validate-Source-Link-commit-metadata.ps1 -SelfTest
+
       - name: Test Sigstore package bundle verification
         shell: pwsh
         run: ./scripts/Test-SigstorePackageBundles.ps1

@@ -56,9 +56,10 @@ Authenticode signature on assemblies, or a runtime governance-record signature.
 The package-publish workflow verifies the GitHub release build packages, their
 Sigstore bundles, and their provenance before and after publication. After
 publication, the `Publish Quality Reports` workflow downloads every package from
-nuget.org, runs `dotnet nuget verify --all` on each, fails if any package does not
-verify, and records the SDK version, runner platform, and per-package results in
-its job summary. The release-evidence manifest is generated before publication,
+nuget.org, runs `dotnet nuget verify --all -v n` on each, fails unless each
+package's primary signature is a verified nuget.org repository signature from the
+`CN=NuGet.org Repository by Microsoft` certificate, and records the SDK version,
+runner platform, and per-package results in its job summary. The release-evidence manifest is generated before publication,
 so it names that check but does not contain its results; see
 [Stable Release Validation](release-validation.md#source-link-metadata-validation).
 

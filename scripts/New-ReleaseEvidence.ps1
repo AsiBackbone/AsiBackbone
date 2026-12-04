@@ -281,9 +281,9 @@ $evidenceManifest = [ordered]@{
     }
     nugetPackageSigning = [ordered]@{
         authorSignature = 'Not produced and not required under the organization release-signing policy; see docs/articles/nuget-package-signing-decision.md'
-        repositorySignature = 'NuGet.org repository-signs the packages it serves. That signature identifies NuGet.org, not this repository, and the Sigstore bundles do not cover those bytes.'
-        registryVerificationCommand = 'dotnet nuget verify --all <package-downloaded-from-NuGet.org>.nupkg'
-        registryVerificationRecord = 'Verified after publication by the Publish Quality Reports workflow, which records the SDK version, runner platform, and per-package results in its job summary. This manifest is generated before publication and does not contain those results.'
+        repositorySignature = 'NuGet.org repository-signs the packages it serves (signer CN=NuGet.org Repository by Microsoft, service index https://api.nuget.org/v3/index.json). That signature identifies NuGet.org, not this repository, is not an AsiBackbone author signature, and the Sigstore bundles do not cover those bytes.'
+        registryVerificationCommand = 'dotnet nuget verify --all -v n <package-downloaded-from-NuGet.org>.nupkg'
+        registryVerificationRecord = 'Pending at generation time. Required after publication: the Publish Quality Reports workflow must confirm a nuget.org repository signature on every package and record the SDK version, runner platform, and per-package results in its job summary. This manifest is generated before publication and does not contain those results.'
     }
 }
 

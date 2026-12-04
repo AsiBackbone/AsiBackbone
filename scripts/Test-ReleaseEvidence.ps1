@@ -128,11 +128,15 @@ try {
 
     if ($packageSigning.authorSignature -notlike 'Not produced and not required*' -or
         $packageSigning.authorSignature -notlike '*docs/articles/nuget-package-signing-decision.md' -or
+        $packageSigning.repositorySignature -notlike 'NuGet.org repository-signs the packages it serves*' -or
+        $packageSigning.repositorySignature -notlike '*signer CN=NuGet.org Repository by Microsoft, service index https://api.nuget.org/v3/index.json*' -or
+        $packageSigning.repositorySignature -notlike '*is not an AsiBackbone author signature*' -or
         $packageSigning.repositorySignature -notlike '*Sigstore bundles do not cover those bytes*' -or
-        $packageSigning.registryVerificationCommand -notlike 'dotnet nuget verify --all *' -or
-        $packageSigning.registryVerificationRecord -notlike 'Verified after publication by the Publish Quality Reports workflow*' -or
-        $packageSigning.registryVerificationRecord -notlike '*records the SDK version, runner platform, and per-package results*' -or
-        $packageSigning.registryVerificationRecord -notlike '*does not contain those results.') {
+        $packageSigning.registryVerificationCommand -notlike 'dotnet nuget verify --all -v n *' -or
+        $packageSigning.registryVerificationRecord -notlike 'Pending at generation time. Required after publication:*' -or
+        $packageSigning.registryVerificationRecord -notlike '*record the SDK version, runner platform, and per-package results*' -or
+        $packageSigning.registryVerificationRecord -notlike '*does not contain those results.' -or
+        $packageSigning.registryVerificationRecord -like '*Verified after publication*') {
         throw 'Generated release evidence manifest did not record the adopted package-signing posture and NuGet.org repository-signature verification.'
     }
 
