@@ -6,7 +6,7 @@
     "configuration": "Release",
     "test-runner": "mtp",
     "coverage-analysis": "off",
-    "test-case-filter": "FullyQualifiedName~AsiBackbone.AspNetCore.Tests.Handshakes.AcknowledgmentChallenge",
+    "test-case-filter": "FullyQualifiedName~AsiBackbone.AspNetCore.Tests.Acknowledgments.AsiBackboneAcknowledgmentChallenge",
     "reporters": [
       "html",
       "cleartext"
@@ -18,8 +18,8 @@
       "break": 0
     },
     "mutate": [
-      "Handshakes/AcknowledgmentChallenge.cs",
-      "Handshakes/DefaultAcknowledgmentChallengeService.cs"
+      "Acknowledgments/AcknowledgmentChallenge.cs",
+      "Acknowledgments/DefaultAcknowledgmentChallengeService.cs"
     ]
   }
 }
