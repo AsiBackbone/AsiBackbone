@@ -55,11 +55,13 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
   and only a policy that requires an AsiBackbone author certificate is not satisfied. `SECURITY.md`, the README,
   the maintainer guide, the supply-chain, release-validation, regulated-storage and managed-key articles, and the
   documentation inventory describe the NuGet.org repository signature, Sigstore bundles, provenance and author
-  signing as separate signals. Release validation now checks the adopted posture and requires a manual,
-  post-publication `dotnet nuget verify --all` record for each NuGet.org package on the release issue; the release
-  workflows still verify only the GitHub release assets. New release evidence records the posture and the manual
-  repository-signature step without claiming its results; `scripts/Test-ReleaseEvidence.ps1` checks both. The root
-  `nuget.config` comment no longer calls the packages unsigned. Protected publishing, provenance, Sigstore identity
+  signing as separate signals. After publication, the `Publish Quality Reports` workflow now also runs
+  `dotnet nuget verify --all` on every package it downloads from nuget.org, fails if any package does not verify, and
+  records the SDK version, runner platform, and per-package results in its job summary
+  (`scripts/Validate-Source-Link-commit-metadata.ps1 -VerifyRepositorySignature`). Release validation requires that
+  passing run before a release is complete. New release evidence records the posture and names the post-publication
+  check without claiming its results; `scripts/Test-ReleaseEvidence.ps1` checks both. The root `nuget.config` comment
+  no longer calls the packages unsigned. Protected publishing, provenance, Sigstore identity
   checks and negative tests are unchanged, the `8.0.0` gates in #967 stay open, and historical release notes,
   readiness records and artifacts are not rewritten (#994).
 

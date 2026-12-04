@@ -130,7 +130,9 @@ try {
         $packageSigning.authorSignature -notlike '*docs/articles/nuget-package-signing-decision.md' -or
         $packageSigning.repositorySignature -notlike '*Sigstore bundles do not cover those bytes*' -or
         $packageSigning.registryVerificationCommand -notlike 'dotnet nuget verify --all *' -or
-        $packageSigning.registryVerificationRecord -notlike 'Manual post-publication step.*this workflow does not perform the check.') {
+        $packageSigning.registryVerificationRecord -notlike 'Verified after publication by the Publish Quality Reports workflow*' -or
+        $packageSigning.registryVerificationRecord -notlike '*records the SDK version, runner platform, and per-package results*' -or
+        $packageSigning.registryVerificationRecord -notlike '*does not contain those results.') {
         throw 'Generated release evidence manifest did not record the adopted package-signing posture and NuGet.org repository-signature verification.'
     }
 
