@@ -181,23 +181,15 @@ cosign verify-blob tampered.nupkg --bundle "$package.sigstore.json" `
 | Sigstore keyless blob signature | Exact GitHub release `.nupkg` bytes to the `publish-packages.yml` workflow run for a release tag | `cosign verify-blob` with the pinned identity above | Not NuGet author signing; does not cover NuGet.org-served bytes |
 | GitHub build-provenance attestation | Package and SBOM digests to the workflow run that built them | `gh attestation verify <file> --repo AsiBackbone/AsiBackbone` | Not a package signature |
 | NuGet.org repository signature | Package bytes served by NuGet.org to NuGet.org | `dotnet nuget verify --all <package-path>` | Not an AsiBackbone maintainer or author signature |
-| Native NuGet author signing | Package bytes to an AsiBackbone-controlled certificate | Not available; deferred | See the [NuGet Package Signing Decision Record](nuget-package-signing-decision.md) |
+| Native NuGet author signing | Package bytes to an AsiBackbone-controlled certificate | Not produced; not required by the adopted policy | See the [NuGet Package Signing Decision Record](nuget-package-signing-decision.md) |
 
 ## NuGet package signing posture
 
-NuGet package signing is intentionally deferred under the dated [NuGet Package Signing Decision Record](nuget-package-signing-decision.md).
+Native NuGet author signing is not required. AsiBackbone follows the organization [release artifact signing and supply-chain trust policy](https://github.com/AsiBackbone/.github/blob/main/assurance/SIGSTORE.md), adopted in the [NuGet Package Signing Decision Record](nuget-package-signing-decision.md), which supersedes the earlier dated deferral.
 
-Rationale:
+Current packages should be described as repository-signed by NuGet.org when downloaded from NuGet.org, and as having workflow-generated SBOMs, GitHub artifact provenance where supported, and, for releases after `7.5.3`, Sigstore keyless signatures over the GitHub release build packages. They must not be described as maintainer-signed, author-signed, AsiBackbone repository-signed, or Authenticode-signed NuGet packages.
 
-- package signing requires a reviewed certificate or key custody model;
-- certificate rotation and expiration policy need to be documented before adoption;
-- CI secrets and environment protection should be reviewed before adding signing keys;
-- local developer builds should not be forced to depend on production signing infrastructure;
-- stable-release-only signing policy should be decided before signed and unsigned packages coexist.
-
-Current packages should therefore be described as having workflow-generated SBOMs, GitHub artifact provenance where supported, and, for releases after `7.5.3`, Sigstore keyless signatures over the GitHub release build packages, not as maintainer-signed or author-signed NuGet packages.
-
-The decision record requires review by 2027-03-31 or before the first `8.0.0` release candidate, whichever occurs first, and defines mandatory early re-evaluation criteria. When signing is adopted, update `SECURITY.md`, stable release validation guidance, the active release-readiness record, release notes, and consumer verification guidance before publishing public claims that package artifacts are maintainer-signed, repository-signed, or Authenticode-signed.
+A consumer policy that trusts the NuGet.org repository signer accepts the packages NuGet.org serves. A consumer policy that requires an AsiBackbone author certificate is not satisfied by any current signal; see [Consumer limitations](nuget-package-signing-decision.md#consumer-limitations). If a later decision adopts author signing, update `SECURITY.md`, stable release validation guidance, the active release-readiness record, release notes, and consumer verification guidance before publishing that claim.
 
 ## Consumer guidance
 
@@ -210,7 +202,7 @@ For a package release or validation run, consumers can review:
 5. the `<package-file>.sigstore.json` bundle for each GitHub release build package, verified against the exact signer identity;
 6. NuGet package metadata and Source Link metadata after package publication.
 
-The [7.0.0 Consumer Verification Guide](consumer-verification-700.md) provides durable asset links and copy/paste validation commands for package source, package IDs, package version, repository metadata, Source Link metadata, package SBOMs, provenance attestations, behavior changes, and deferred package-signing wording.
+The [7.0.0 Consumer Verification Guide](consumer-verification-700.md) provides durable asset links and copy/paste validation commands for package source, package IDs, package version, repository metadata, Source Link metadata, package SBOMs, provenance attestations, behavior changes, and package-signing wording that was current for that release.
 
 For released NuGet packages, Source Link metadata validation remains a separate post-publish check. SBOM/provenance metadata complements that check; it does not replace source review, package validation, vulnerability scanning, or organizational approval.
 

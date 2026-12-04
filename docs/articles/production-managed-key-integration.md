@@ -25,7 +25,7 @@ Do not collapse these concerns into one claim:
 
 | Concern | What it means | AsiBackbone posture |
 | --- | --- | --- |
-| NuGet package signing | Whether published `.nupkg` files carry a NuGet author signature from an AsiBackbone-controlled certificate. | Deferred unless a reviewed package-signing process is adopted. See the consumer verification guide. |
+| NuGet package signing | Whether published `.nupkg` files carry a NuGet author signature from an AsiBackbone-controlled certificate. | Not required under the adopted organization release-signing policy; packages NuGet.org serves carry NuGet.org's repository signature instead. See the [NuGet Package Signing Decision Record](nuget-package-signing-decision.md). |
 | Sigstore release-artifact signatures | Whether the exact `.nupkg` build packages attached to a GitHub release carry a Sigstore keyless signature from the protected release workflow. | Adopted for releases after `7.5.3`. Verifies GitHub release build packages, not NuGet.org downloads; not NuGet author signing and not runtime audit signing. See [Supply-Chain Provenance and Package SBOMs](supply-chain-provenance.md#sigstore-keyless-signatures-for-release-build-packages). |
 | GitHub provenance and SBOM | Source Link, repository metadata, package SBOMs, and workflow provenance where available. | Useful supply-chain evidence, but not package signing and not runtime audit signing. |
 | Runtime decision-receipt signing | A host signs decision receipts, audit ledger records, or outbox records through configured signing infrastructure. | Supported through provider-neutral abstractions and the managed-key adapter boundary; production key custody remains host-owned. |

@@ -122,6 +122,28 @@ try {
         throw 'Generated release evidence manifest did not record the exact Sigstore signer identity.'
     }
 
+    # Generated evidence records the adopted package-signing posture and keeps the
+    # NuGet.org repository signature separate from the Sigstore bundles (#994).
+    $packageSigning = $evidenceManifest.nugetPackageSigning
+
+    if ($packageSigning.authorSignature -notlike 'Not produced and not required*' -or
+        $packageSigning.authorSignature -notlike '*docs/articles/nuget-package-signing-decision.md' -or
+        $packageSigning.repositorySignature -notlike 'NuGet.org repository-signs the packages it serves*' -or
+        $packageSigning.repositorySignature -notlike '*signer CN=NuGet.org Repository by Microsoft, service index https://api.nuget.org/v3/index.json*' -or
+        $packageSigning.repositorySignature -notlike '*is not an AsiBackbone author signature*' -or
+        $packageSigning.repositorySignature -notlike '*Sigstore bundles do not cover those bytes*' -or
+        $packageSigning.registryVerificationCommand -notlike 'dotnet nuget verify --all -v n *' -or
+        $packageSigning.registryVerificationRecord -notlike 'Pending at generation time. Required after publication:*' -or
+        $packageSigning.registryVerificationRecord -notlike '*record the SDK version, runner platform, and per-package results*' -or
+        $packageSigning.registryVerificationRecord -notlike '*does not contain those results.' -or
+        $packageSigning.registryVerificationRecord -like '*Verified after publication*') {
+        throw 'Generated release evidence manifest did not record the adopted package-signing posture and NuGet.org repository-signature verification.'
+    }
+
+    if ((Get-Content -LiteralPath (Join-Path $outputDirectory 'release-evidence-manifest.json') -Raw) -match '(?i)deferr') {
+        throw 'Generated release evidence manifest still describes NuGet package signing as deferred.'
+    }
+
     $bundleAsset = @($evidenceManifest.assets | Where-Object { $_.fileName -ceq $bundleFileName })
 
     if ($bundleAsset.Count -ne 1 -or $bundleAsset[0].purpose -cne 'package-sigstore-bundle') {

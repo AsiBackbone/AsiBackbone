@@ -132,15 +132,24 @@ Signing-ready metadata, signed records, verification results, hash chains, and e
 
 ## Package signing status
 
-AsiBackbone packages are intentionally published without author signing. NuGet.org
-adds its own repository signature to the package bytes it serves; that repository
-signature is distinct from an AsiBackbone maintainer or author signature.
+AsiBackbone packages carry no AsiBackbone author signature, and native NuGet author
+signing is not required. AsiBackbone follows the organization
+[release artifact signing and supply-chain trust policy](https://github.com/AsiBackbone/.github/blob/main/assurance/SIGSTORE.md),
+adopted for this repository on 2026-12-04 in the
+[NuGet Package Signing Decision Record](docs/articles/nuget-package-signing-decision.md).
+That decision supersedes the earlier dated deferral and discharges its mandatory
+review deadline.
 
-This is a deliberate governance decision while the project is independently maintained, balancing operational complexity against practical value. At this stage, the project prioritizes transparent source code, deterministic build and release practices, GitHub releases, Source Link, SBOM generation, and package provenance over maintaining signing certificates and supporting release-signing infrastructure.
+NuGet.org adds its own repository signature to the package bytes it serves, so the
+packages NuGet.org serves are repository-signed. That repository signature identifies
+the registry and is distinct from an AsiBackbone maintainer or author signature. A
+consumer policy that trusts the NuGet.org repository signer accepts these packages;
+a policy that requires an AsiBackbone author certificate is not satisfied by any
+current signal.
 
 Consumers should validate package identity through the official NuGet package source, package version, repository metadata, Source Link information, GitHub release tags, and available integrity metadata provided by NuGet tooling.
 
-Package signing remains deferred under the dated [NuGet Package Signing Decision Record](docs/articles/nuget-package-signing-decision.md). That record requires review by 2027-03-31 or before the first `8.0.0` release candidate, whichever occurs first, and defines earlier re-evaluation triggers for maintainer capacity, consumer or regulatory requirements, suitable signing infrastructure, and supply-chain incidents. Until NuGet package signing is formally adopted and documented, AsiBackbone should not be described as providing author-signed NuGet packages, AsiBackbone repository-signed packages, or Authenticode-signed packages.
+The decision record lists the residual risks and the reconsideration triggers for maintainer capacity, consumer or regulatory requirements, suitable signing infrastructure, platform changes, and supply-chain incidents. AsiBackbone must not be described as providing author-signed NuGet packages, AsiBackbone repository-signed packages, or Authenticode-signed packages.
 
 Releases after `7.5.3` also attach a Sigstore keyless signature bundle (`<package-file>.sigstore.json`) for every GitHub release build package. The bundle is signed by the protected `publish-packages.yml` workflow for the release tag through GitHub Actions OIDC, with no long-lived signing key. It verifies only the exact build package attached to the GitHub release, not the repository-signed package served by NuGet.org, and it is neither NuGet author signing nor evidence about runtime governance outcomes. See [Sigstore keyless signatures for release build packages](docs/articles/supply-chain-provenance.md#sigstore-keyless-signatures-for-release-build-packages) for the trusted signer identity and verification commands.
 
@@ -148,7 +157,8 @@ Releases after `7.5.3` also attach a Sigstore keyless signature bundle (`<packag
 
 Current package trust is established through:
 
-- Official NuGet package publication
+- Official NuGet package publication through the protected release workflow
+- The NuGet.org repository signature on the packages NuGet.org serves
 - Public GitHub source repository
 - GitHub release tags
 - Source Link integration
@@ -157,7 +167,7 @@ Current package trust is established through:
 - Sigstore keyless signatures over GitHub release build packages, for releases after `7.5.3`
 - Release evidence and package SHA-256 mappings
 
-These mechanisms provide transparency and traceability while package signing remains deferred.
+Each mechanism covers its own subject; none is a NuGet author signature.
 
 Download the attested build package from the matching GitHub release and verify
 its workflow provenance by subject digest:

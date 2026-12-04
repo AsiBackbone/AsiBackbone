@@ -44,6 +44,29 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
   policy's hash, when a page uses inline event handlers or `javascript:` URLs, or when `_googleAnalyticsTagId` is set
   (#990).
 
+### Changed
+
+- Adopted the organization release artifact signing and supply-chain trust policy (AsiBackbone/.github#83) in the
+  [NuGet Package Signing Decision Record](docs/articles/nuget-package-signing-decision.md). Native NuGet author
+  signing is not required. The record keeps the 2026-09-20 deferral as superseded history, discharges its
+  2027-03-31 / first `8.0.0` release candidate review deadline, and records the owner, rationale, residual risks,
+  consumer limitations and event-driven reconsideration triggers. It corrects the earlier wording that implied the
+  packages are unsigned or fail every signed-dependency policy: the packages NuGet.org serves are repository-signed,
+  and only a policy that requires an AsiBackbone author certificate is not satisfied. `SECURITY.md`, the README,
+  the maintainer guide, the supply-chain, release-validation, regulated-storage and managed-key articles, and the
+  documentation inventory describe the NuGet.org repository signature, Sigstore bundles, provenance and author
+  signing as separate signals. After publication, the `Publish Quality Reports` workflow now also runs
+  `dotnet nuget verify --all -v n` on every package it downloads from nuget.org, fails unless each package's primary
+  signature is a verified nuget.org repository signature from `CN=NuGet.org Repository by Microsoft`, and records the
+  SDK version, runner platform, and per-package results in its job summary, even when a package fails
+  (`scripts/Validate-Source-Link-commit-metadata.ps1 -VerifyRepositorySignature`). An offline `-SelfTest` covering
+  author-signed, wrong-index, wrong-signer and failed cases runs in CI. Release validation requires that
+  passing run before a release is complete. New release evidence records the posture and names the post-publication
+  check without claiming its results; `scripts/Test-ReleaseEvidence.ps1` checks both. The root `nuget.config` comment
+  no longer calls the packages unsigned. Protected publishing, provenance, Sigstore identity
+  checks and negative tests are unchanged, the `8.0.0` gates in #967 stay open, and historical release notes,
+  readiness records and artifacts are not rewritten (#994).
+
 ### Fixed
 
 - The documentation landing-page validator now requires the Content Security Policy element inside `<head>`

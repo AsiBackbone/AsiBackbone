@@ -279,6 +279,12 @@ $evidenceManifest = [ordered]@{
             'Does not replace GitHub build-provenance attestations and does not attest runtime governance decisions, receipts, or signing-provider outcomes.'
         )
     }
+    nugetPackageSigning = [ordered]@{
+        authorSignature = 'Not produced and not required under the organization release-signing policy; see docs/articles/nuget-package-signing-decision.md'
+        repositorySignature = 'NuGet.org repository-signs the packages it serves (signer CN=NuGet.org Repository by Microsoft, service index https://api.nuget.org/v3/index.json). That signature identifies NuGet.org, not this repository, is not an AsiBackbone author signature, and the Sigstore bundles do not cover those bytes.'
+        registryVerificationCommand = 'dotnet nuget verify --all -v n <package-downloaded-from-NuGet.org>.nupkg'
+        registryVerificationRecord = 'Pending at generation time. Required after publication: the Publish Quality Reports workflow must confirm a nuget.org repository signature on every package and record the SDK version, runner platform, and per-package results in its job summary. This manifest is generated before publication and does not contain those results.'
+    }
 }
 
 $evidenceManifestPath = Join-Path $resolvedOutputDirectory 'release-evidence-manifest.json'
