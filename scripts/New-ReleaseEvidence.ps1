@@ -283,6 +283,7 @@ $evidenceManifest = [ordered]@{
         authorSignature = 'Not produced and not required under the organization release-signing policy; see docs/articles/nuget-package-signing-decision.md'
         repositorySignature = 'NuGet.org repository-signs the packages it serves. That signature identifies NuGet.org, not this repository, and the Sigstore bundles do not cover those bytes.'
         registryVerificationCommand = 'dotnet nuget verify --all <package-downloaded-from-NuGet.org>.nupkg'
+        registryVerificationRecord = 'Manual post-publication step. The maintainer records the SDK version and per-package results on the release issue; this manifest does not contain them and this workflow does not perform the check.'
     }
 }
 

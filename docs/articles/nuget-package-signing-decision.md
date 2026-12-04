@@ -53,6 +53,14 @@ verify a NuGet.org download, and NuGet tooling does not evaluate the bundle
 during restore. None of these signals is a NuGet author signature, an
 Authenticode signature on assemblies, or a runtime governance-record signature.
 
+The release workflows verify the GitHub release build packages, their Sigstore
+bundles, and their provenance automatically. Verifying the NuGet.org repository
+signature is a manual post-publication step: the maintainer downloads each
+package from NuGet.org, runs `dotnet nuget verify --all`, and records the SDK
+version and per-package results on the release issue. The generated release
+evidence names that command but does not contain its results. Automating the
+check is a possible follow-up, not part of this decision.
+
 ### Consumer limitations
 
 - A consumer whose NuGet `trustedSigners` or `signatureValidationMode`
