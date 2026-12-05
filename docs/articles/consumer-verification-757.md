@@ -46,7 +46,13 @@ independently from NuGet.org and require successful repository-signature
 verification:
 
 ```powershell
-dotnet nuget verify --all AsiBackbone.Core.7.5.7.nupkg
+New-Item -ItemType Directory -Force .\nuget-org | Out-Null
+
+Invoke-WebRequest `
+  https://api.nuget.org/v3-flatcontainer/asibackbone.core/7.5.7/asibackbone.core.7.5.7.nupkg `
+  -OutFile .\nuget-org\AsiBackbone.Core.7.5.7.nupkg
+
+dotnet nuget verify --all .\nuget-org\AsiBackbone.Core.7.5.7.nupkg
 ```
 
 Confirm the primary signature is the expected NuGet.org repository signature.
