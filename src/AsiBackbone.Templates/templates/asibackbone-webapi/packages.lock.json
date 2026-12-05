@@ -4,40 +4,40 @@
     "net10.0": {
       "AsiBackbone.Analyzers": {
         "type": "Direct",
-        "requested": "[7.5.6, )",
-        "resolved": "7.5.6",
-        "contentHash": "TzRTBXYS5o1yjvQVynYLfJeJQR+JTeADBY21K59smq4x5QTTSzv+eMfyY+szTUseNDiuN9wyc5fjrka0+z2fAQ=="
+        "requested": "[7.5.7, )",
+        "resolved": "7.5.7",
+        "contentHash": "QdeygZTV+/3Zx19w2osQynquUTBG4ZyLBDJmj3jb4PfJ5C8YAfat6xEU+6YxPFs+/wvdWexjcrItXOZJ3wZ38w=="
       },
       "AsiBackbone.AspNetCore": {
         "type": "Direct",
-        "requested": "[7.5.6, )",
-        "resolved": "7.5.6",
-        "contentHash": "raFVJ20XP/EIHxow9QWHpq6OsHWmPkDEcu8wty4tmer/iE6ndM2txTr+XRwqKPDQuVus21gVTYgeXrre4ekGqA==",
+        "requested": "[7.5.7, )",
+        "resolved": "7.5.7",
+        "contentHash": "FQzh+2rsnEI7LfSE8DbXWBOmPQ5jf8IcOB5SxEkvEzMc+ZnswlhXLBnJ7sogEZdxaoP4TSsZw+d3oFEDGnSFxw==",
         "dependencies": {
-          "AsiBackbone.Core": "7.5.6",
-          "AsiBackbone.DependencyInjection": "7.5.6"
+          "AsiBackbone.Core": "7.5.7",
+          "AsiBackbone.DependencyInjection": "7.5.7"
         }
       },
       "AsiBackbone.Core": {
         "type": "Direct",
-        "requested": "[7.5.6, )",
-        "resolved": "7.5.6",
-        "contentHash": "SW8rIGbB248csSs+/YGCbLRoMUoaMMHjXFCBSn1m8YWereG3JzzxkKAPTZZ4IR+wcSe742Gcv1389+9fr3HNog=="
+        "requested": "[7.5.7, )",
+        "resolved": "7.5.7",
+        "contentHash": "zWS4BMtz5FUdjBEoy71aPD5k+d+iB1n1ec38LK4VvUH1vThfF2Mzeb6yDmm8T5tTAPNmjHcmNq5WtT4MmbPzAw=="
       },
       "AsiBackbone.Storage.InMemory": {
         "type": "Direct",
-        "requested": "[7.5.6, )",
-        "resolved": "7.5.6",
-        "contentHash": "YROrIyysCOIVdBbtL7T3u/cW2s0h66yO8pJ5iCBVRjGOJ0LwtdjHMpDho8yN5tC/u3U5cf5DuXz+1eG4/rTF2g==",
+        "requested": "[7.5.7, )",
+        "resolved": "7.5.7",
+        "contentHash": "VJVY5IcJ8psTFus2sK3XgvzQBCNBqWoQMCZcSfEhFdeIr3UodNHxfzOnU6hHF9wr/VDi6eMJEechKuyTSnQMzg==",
         "dependencies": {
-          "AsiBackbone.Core": "7.5.6",
-          "AsiBackbone.DependencyInjection": "7.5.6"
+          "AsiBackbone.Core": "7.5.7",
+          "AsiBackbone.DependencyInjection": "7.5.7"
         }
       },
       "AsiBackbone.DependencyInjection": {
         "type": "Transitive",
-        "resolved": "7.5.6",
-        "contentHash": "+hj8eOnHnczbQe/X3sD3Lqba+XGFyBA+vjHj3w8zod5e3CtM19WkJEj32fzRlLuGKTlGQnBA2TIiKmAJZPHDIw=="
+        "resolved": "7.5.7",
+        "contentHash": "CLM3GvlIfYqdtQ39FDBJCucupQm5x3CgpaUxdYhNozOD1PXhPDrRfWhqiHPr5KtHz4cL6NEkPdx7rcBp2eOCLg=="
       }
     }
   }

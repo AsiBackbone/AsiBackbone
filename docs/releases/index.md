@@ -6,11 +6,14 @@ Current package/runtime behavior is documented in the product articles and gener
 
 ## Current release
 
-Stable package family: `7.x`. Current release: `7.5.6`.
+Stable package family: `7.x`. Current release: `7.5.7`.
 
 For why each major version since `1.x` was necessary, which contracts it broke, and what upgrading costs, start with
 [Major Version History and Upgrade Cost](../articles/major-version-history.md).
 
+- [7.5.7 Release Notes](../articles/release-notes-757.md)
+- [7.5.7 Release Readiness Record](../articles/release-readiness-757.md)
+- [7.5.7 Consumer Verification Guide](../articles/consumer-verification-757.md)
 - [7.5.6 Release Notes](../articles/release-notes-756.md)
 - [7.5.6 Release Readiness Record](../articles/release-readiness-756.md)
 - [7.5.6 Consumer Verification Guide](../articles/consumer-verification-756.md)
