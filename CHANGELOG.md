@@ -6,6 +6,13 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [7.5.7] - 2026-12-05
+
+`7.5.7` is a backward-compatible security-validation, release-policy, documentation, and dependency maintenance
+patch for the stable `7.x` package family. It preserves public APIs, durable schemas, canonical wire values, package
+IDs, target framework, documented defaults, runtime decision behavior, shipped runtime dependency declarations, and
+binary assembly identity.
+
 ### Added
 
 - Added an OWASP ZAP DAST smoke job for the runnable plain ASP.NET Core sample and a disposable host generated from
@@ -66,6 +73,9 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
   no longer calls the packages unsigned. Protected publishing, provenance, Sigstore identity
   checks and negative tests are unchanged, the `8.0.0` gates in #967 stay open, and historical release notes,
   readiness records and artifacts are not rewritten (#994).
+- Refreshed pinned GitHub Actions used by CI, package publication, Scorecard, dependency scanning, and workflow
+  security. Microsoft.CodeAnalysis.Analyzers and Microsoft.CodeAnalysis.CSharp remain on 5.9.0 so the shipped analyzer
+  continues to load under the compiler in the supported .NET 10 SDK (#997, #998).
 
 ### Fixed
 
@@ -97,6 +107,14 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
   `DbContext` stores `DateTimeOffset` values as sortable binary so `GET /sample/ledger/{correlationId}` no longer fails
   with `500`. Both defects were found by the DAST baseline. Delete an existing local `asi-backbone-sample.db` so the
   sample recreates it with the converted columns (#986).
+- Corrected the ASP.NET Core mutation-test report configuration after the Acknowledgments test namespace rename, so
+  the report again targets the current test assembly paths (#996).
+
+### Compatibility
+
+- Package IDs, public APIs, durable schemas, canonical wire values, documented defaults, runtime decision behavior,
+  shipped runtime dependency declarations, the `net10.0` target, and `AssemblyVersion` `7.0.0.0` remain unchanged.
+  Package and file versions advance to `7.5.7` and `7.5.7.0`.
 
 ## [7.5.6] - 2026-11-27
 

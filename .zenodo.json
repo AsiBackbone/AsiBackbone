@@ -1,9 +1,9 @@
 {
   "title": "AsiBackbone",
-  "version": "7.5.6",
-  "publication_date": "2026-11-27",
+  "version": "7.5.7",
+  "publication_date": "2026-12-05",
   "upload_type": "software",
-  "description": "AsiBackbone 7.5.6 is a backward-compatible governance, dependency, and release-validation maintenance patch for the Accountable Systems Infrastructure package family for .NET. It establishes proposal and assurance-agent guardrails, improves the project landing pages, services development dependencies and GitHub Actions, proves packaged analyzer execution under the .NET 10 SDK compiler, and preserves public APIs, durable schemas, canonical wire values, package IDs, the net10.0 target, and AssemblyVersion 7.0.0.0.",
+  "description": "AsiBackbone 7.5.7 is a backward-compatible security-validation, release-policy, documentation, and dependency maintenance patch for the Accountable Systems Infrastructure package family for .NET. It adds bounded enforcing OWASP ZAP DAST coverage, adopts the organization release-signing policy and NuGet.org repository-signature validation, hardens Content Security Policy validation, services development dependencies and GitHub Actions, and preserves public APIs, durable schemas, canonical wire values, package IDs, the net10.0 target, and AssemblyVersion 7.0.0.0.",
   "creators": [
     {
       "name": "Cavell, Christopher D.",
