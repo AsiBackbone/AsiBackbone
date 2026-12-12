@@ -95,7 +95,7 @@ $requiredDocFxMetadata = @(
 )
 
 $requiredLayoutContent = @(
-    '<html {{#_lang}}lang="{{_lang}}"{{/_lang}}>'
+    '<html {{#_lang}}lang="{{_lang}}"{{/_lang}}{{#_dir}} dir="{{_dir}}"{{/_dir}}>'
     '{{#_appTitle}} | {{_appTitle}}{{/_appTitle}}</title>'
     '{{#_canonicalUrl}}<link rel="canonical" href="{{_canonicalUrl}}">{{/_canonicalUrl}}'
     '<meta property="og:image" content="{{_socialImageUrl}}">'
