@@ -6,6 +6,35 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [7.5.8] - 2026-12-12
+
+`7.5.8` is a backward-compatible development-dependency, documentation-tooling, sample-hosting, and workflow
+maintenance patch for the stable `7.x` package family. It services xUnit test tooling, Aspire AppHost tooling, DocFX
+and report generation, aligns the custom DocFX layout with the pinned template, and refreshes release-runner hardening.
+
+### Changed
+
+- Updated `xunit.runner.visualstudio` from 4.0.1 to 4.0.2 and `xunit.v3` from 4.0.3 to 4.0.4 for repository tests
+  (#1000). These are test-only dependencies and do not alter shipped package dependency declarations.
+- Updated the Aspire AppHost and .NET hosting packages from 17.0.0 to 17.0.1 for the optional Aspire sample
+  (#1001, #1002). The sample lock files were refreshed; no `AsiBackbone.*` runtime package gained an Aspire
+  dependency.
+- Updated DocFX from 2.81.0 to 2.82.0 and aligned the custom modern-template override with the pinned upstream
+  template (#1003). The layout now preserves DocFX 2.82 right-to-left document direction and stylesheet selection,
+  localized navigation labels, and additional localization metadata while retaining the repository's canonical,
+  social, structured-data, accessibility, and Content Security Policy additions.
+- Updated `dotnet-reportgenerator-globaltool` from 5.6.1 to 5.6.2 (#1004).
+- Updated the pinned `step-security/harden-runner` action from 2.23.0 to 2.24.0 in package publication and stable
+  release validation workflows (#1005). Egress policy remains in audit mode.
+
+### Compatibility
+
+- No stable public signature, durable schema, canonical wire value, package ID, namespace, target framework,
+  documented default, shipped runtime dependency declaration, runtime decision behavior, or binary assembly identity
+  changes in this patch.
+- Package IDs, the `net10.0` target, and `AssemblyVersion` `7.0.0.0` remain unchanged. Package and file versions
+  advance to `7.5.8` and `7.5.8.0`.
+
 ## [7.5.7] - 2026-12-05
 
 `7.5.7` is a backward-compatible security-validation, release-policy, documentation, and dependency maintenance

@@ -278,14 +278,14 @@
       "asibackbone.samples.ncatauditcompletionadapter": {
         "type": "Project",
         "dependencies": {
-          "AsiBackbone.Core": "[7.5.7, )"
+          "AsiBackbone.Core": "[7.5.8, )"
         }
       },
       "asibackbone.storage.inmemory": {
         "type": "Project",
         "dependencies": {
-          "AsiBackbone.Core": "[7.5.7, )",
-          "AsiBackbone.DependencyInjection": "[7.5.7, )",
+          "AsiBackbone.Core": "[7.5.8, )",
+          "AsiBackbone.DependencyInjection": "[7.5.8, )",
           "Microsoft.Extensions.DependencyInjection": "[10.0.15, )"
         }
       },
