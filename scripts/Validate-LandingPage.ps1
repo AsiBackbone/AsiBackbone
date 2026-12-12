@@ -95,7 +95,7 @@ $requiredDocFxMetadata = @(
 )
 
 $requiredLayoutContent = @(
-    '<html {{#_lang}}lang="{{_lang}}"{{/_lang}}>'
+    '<html {{#_lang}}lang="{{_lang}}"{{/_lang}}{{#_dir}} dir="{{_dir}}"{{/_dir}}>'
     '{{#_appTitle}} | {{_appTitle}}{{/_appTitle}}</title>'
     '{{#_canonicalUrl}}<link rel="canonical" href="{{_canonicalUrl}}">{{/_canonicalUrl}}'
     '<meta property="og:image" content="{{_socialImageUrl}}">'
@@ -813,11 +813,11 @@ function Invoke-SelfTest {
     ) + $requiredBuiltSectionIds + $requiredAuthorityContent + $designPhilosophyStatement + '</main>') -join "`n"
     $validDocFx = (@('"template": [ "default", "modern", "templates" ],') + $requiredDocFxMetadata) -join ",`n"
     $validFrontMatter = "---`ntitle: `"Governed Decisions for .NET Applications`"`ndescription: A concise homepage description.`n_disableAffix: true`n_disableToc: true`n---`n`n# Home"
-    $validLayout = (@('{{!This file is based on the DocFX modern template v2.81.0.}}', '<head>', '<meta charset="utf-8">', "    $contentSecurityPolicyElement") + $requiredLayoutContent) -join "`n"
+    $validLayout = (@('{{!This file is based on the DocFX modern template v2.82.0.}}', '<head>', '<meta charset="utf-8">', "    $contentSecurityPolicyElement") + $requiredLayoutContent) -join "`n"
     $policyAfterLink = $validLayout.Replace("<meta charset=`"utf-8`">`n    $contentSecurityPolicyElement", '<meta charset="utf-8">').Replace('<link rel="canonical" href="{{_canonicalUrl}}">{{/_canonicalUrl}}', "<link rel=`"canonical`" href=`"{{_canonicalUrl}}`">{{/_canonicalUrl}}`n$contentSecurityPolicyElement")
     $reorderedPolicy = $validLayout.Replace("object-src 'none'; base-uri 'self'", "base-uri 'self'; object-src 'none'")
 
-    # The theme script exactly as DocFX 2.81.0 renders it from the layout; its hash is the one in the policy.
+    # The theme script exactly as DocFX 2.82.0 renders it from the layout; its hash is the one in the policy.
     $themeScriptBody = "`n        const theme = localStorage.getItem('theme') || 'auto'`n        document.documentElement.setAttribute('data-bs-theme', theme === 'auto' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme)`n      "
     $validPolicyPage = (@(
         '<!DOCTYPE html>'
@@ -888,13 +888,13 @@ function Invoke-SelfTest {
         @{ Name = 'front matter keeps table of contents'; Check = { param($e) Test-HomepageFrontMatter $validFrontMatter.Replace("_disableToc: true`n", '') $e }; Pass = $false }
         @{ Name = 'front matter without title'; Check = { param($e) Test-HomepageFrontMatter $validFrontMatter.Replace("title: `"Governed Decisions for .NET Applications`"`n", '') $e }; Pass = $false }
         @{ Name = 'front matter with long description'; Check = { param($e) Test-HomepageFrontMatter $validFrontMatter.Replace('A concise homepage description.', ('x' * ($maximumDescriptionLength + 1))) $e }; Pass = $false }
-        @{ Name = 'valid layout template'; Check = { param($e) Test-LayoutTemplate $validLayout '2.81.0' $e }; Pass = $true }
-        @{ Name = 'layout template without skip link'; Check = { param($e) Test-LayoutTemplate $validLayout.Replace('<a class="skip-link" href="#main-content">Skip to content</a>', '') '2.81.0' $e }; Pass = $false }
-        @{ Name = 'layout template behind pinned DocFX'; Check = { param($e) Test-LayoutTemplate $validLayout '2.82.0' $e }; Pass = $false }
-        @{ Name = 'layout template without Content Security Policy'; Check = { param($e) Test-LayoutTemplate $validLayout.Replace($contentSecurityPolicyElement, '') '2.81.0' $e }; Pass = $false }
-        @{ Name = 'layout template with reordered Content Security Policy'; Check = { param($e) Test-LayoutTemplate $reorderedPolicy '2.81.0' $e }; Pass = $false }
-        @{ Name = 'layout template with Content Security Policy after link'; Check = { param($e) Test-LayoutTemplate $policyAfterLink '2.81.0' $e }; Pass = $false }
-        @{ Name = 'layout template with duplicate Content Security Policy'; Check = { param($e) Test-LayoutTemplate ($validLayout + "`n" + $contentSecurityPolicyElement) '2.81.0' $e }; Pass = $false }
+        @{ Name = 'valid layout template'; Check = { param($e) Test-LayoutTemplate $validLayout '2.82.0' $e }; Pass = $true }
+        @{ Name = 'layout template without skip link'; Check = { param($e) Test-LayoutTemplate $validLayout.Replace('<a class="skip-link" href="#main-content">Skip to content</a>', '') '2.82.0' $e }; Pass = $false }
+        @{ Name = 'layout template behind pinned DocFX'; Check = { param($e) Test-LayoutTemplate $validLayout.Replace('v2.82.0', 'v2.81.0') '2.82.0' $e }; Pass = $false }
+        @{ Name = 'layout template without Content Security Policy'; Check = { param($e) Test-LayoutTemplate $validLayout.Replace($contentSecurityPolicyElement, '') '2.82.0' $e }; Pass = $false }
+        @{ Name = 'layout template with reordered Content Security Policy'; Check = { param($e) Test-LayoutTemplate $reorderedPolicy '2.82.0' $e }; Pass = $false }
+        @{ Name = 'layout template with Content Security Policy after link'; Check = { param($e) Test-LayoutTemplate $policyAfterLink '2.82.0' $e }; Pass = $false }
+        @{ Name = 'layout template with duplicate Content Security Policy'; Check = { param($e) Test-LayoutTemplate ($validLayout + "`n" + $contentSecurityPolicyElement) '2.82.0' $e }; Pass = $false }
         @{ Name = 'DocFX metadata with analytics'; Check = { param($e) Test-DocFxMetadata ($validDocFx + ",`n`"_googleAnalyticsTagId`": `"G-TEST`"") $e }; Pass = $false }
         @{ Name = 'valid built theme script'; Check = { param($e) Test-BuiltThemeScript $validPolicyPage $e }; Pass = $true }
         @{ Name = 'built theme script changed'; Check = { param($e) Test-BuiltThemeScript $alteredThemePage $e }; Pass = $false }

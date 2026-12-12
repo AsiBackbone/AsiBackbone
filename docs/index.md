@@ -119,12 +119,11 @@ The DocFX header search is available for package names, API concepts, and articl
 
 ## Current stable package family
 
-Stable `7.x` package family. The current release is `7.5.7`.
+Stable `7.x` package family. The current release is `7.5.8`.
 
-`7.5.7` adds bounded enforcing OWASP ZAP DAST coverage, adopts the organization
-release-signing policy and NuGet.org repository-signature validation, hardens
-Content Security Policy validation, and services GitHub Actions without
-changing public APIs, durable contracts, or runtime decision behavior.
+`7.5.8` services test and sample-hosting dependencies, documentation tooling,
+and runner hardening without changing public APIs, shipped runtime dependencies,
+durable contracts, or runtime decision behavior.
 
 Managed assemblies retain binary identity `7.0.0.0` throughout the compatible `7.x` line.
 
@@ -198,6 +197,8 @@ Package-specific READMEs and release notes define which surfaces are stable, opt
 
 ### Releases and compatibility
 
+* [7.5.8 Release Notes](articles/release-notes-758.md)
+* [7.5.8 Consumer Verification Guide](articles/consumer-verification-758.md)
 * [7.5.7 Release Notes](articles/release-notes-757.md)
 * [7.5.7 Consumer Verification Guide](articles/consumer-verification-757.md)
 * [7.5.6 Release Notes](articles/release-notes-756.md)
