@@ -44,7 +44,8 @@ app.UseHttpsRedirection();
 // pass requireEndpointRoutingRegistered: true to turn that ordering requirement into a startup failure.
 app.UseAsiBackboneEndpointGovernance();
 
-app.MapGet("/", () => Results.Redirect("/sample/decision"));
+app.MapGet("/", () => Results.Redirect("/sample/decision"))
+    .AllowMissingGovernanceMetadata();
 
 string[] sampleNextSteps =
 [

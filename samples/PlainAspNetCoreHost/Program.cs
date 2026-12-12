@@ -75,7 +75,8 @@ app.Use(static (context, next) =>
 // pass requireEndpointRoutingRegistered: true to turn that ordering requirement into a startup failure.
 app.UseAsiBackboneEndpointGovernance();
 
-app.MapGet("/", () => Results.Redirect("/sample/decision"));
+app.MapGet("/", () => Results.Redirect("/sample/decision"))
+    .AllowMissingGovernanceMetadata();
 
 app.MapPost("/sample/ergonomic/minimal", () => Results.Ok(new
 {
@@ -196,11 +197,13 @@ app.MapGet("/sample/decision", async (
             verificationResult.FailureCode
         }
     });
-});
+})
+.AllowMissingGovernanceMetadata();
 
 app.MapGet("/sample/audit/{correlationId}", (
     string correlationId,
-    InMemoryAuditLedger auditLedger) => Results.Ok(auditLedger.GetByCorrelationId(correlationId)));
+    InMemoryAuditLedger auditLedger) => Results.Ok(auditLedger.GetByCorrelationId(correlationId)))
+    .AllowMissingGovernanceMetadata();
 
 app.MapPost("/sample/acknowledgments/challenges", (
     IAcknowledgmentChallengeService challengeService,
@@ -222,7 +225,8 @@ app.MapPost("/sample/acknowledgments/challenges", (
     challengeStore.Add(challenge);
     return Results.Json(challenge, statusCode: StatusCodes.Status428PreconditionRequired);
 })
-.WithDisplayName("sample.acknowledgments.create");
+.WithDisplayName("sample.acknowledgments.create")
+.AllowMissingGovernanceMetadata();
 
 app.MapPost("/sample/acknowledgments/responses", (
     AcknowledgmentChallengeRequest response,
@@ -246,7 +250,8 @@ app.MapPost("/sample/acknowledgments/responses", (
         })
         : Results.BadRequest(result.Result);
 })
-.WithDisplayName("sample.acknowledgments.respond");
+.WithDisplayName("sample.acknowledgments.respond")
+.AllowMissingGovernanceMetadata();
 
 app.MapGet("/sample/ledger/{correlationId}", async (
     string correlationId,
@@ -258,7 +263,8 @@ app.MapGet("/sample/ledger/{correlationId}", async (
         .ConfigureAwait(false);
 
     return Results.Ok(records);
-});
+})
+.AllowMissingGovernanceMetadata();
 
 app.MapControllers();
 

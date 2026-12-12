@@ -6,6 +6,16 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking (8.0):** Endpoint-governance middleware now requires governance metadata by default (#965). Intentional
+  public or health endpoints can use `AllowMissingGovernanceMetadata()`; staged migrations can set
+  `RequireGovernanceMetadata = false`. Exercised permissive metadata, missing-provider, and trusted-correlation-header
+  paths emit structured warnings when logging is available. Missing-policy-evaluator compatibility mode continues
+  through capability and audit stages, and missing-audit-sink compatibility mode preserves non-executable decisions.
+  Middleware placement, execution outside the HTTP pipeline, and durable audit remain host responsibilities. See
+  [Upgrade from 7.x to 8.0](docs/articles/upgrade-700-to-800.md).
+
 ### Removed
 
 - **Breaking (8.0):** Removed the three public compatibility members deprecated in `7.1.0` (#929). See

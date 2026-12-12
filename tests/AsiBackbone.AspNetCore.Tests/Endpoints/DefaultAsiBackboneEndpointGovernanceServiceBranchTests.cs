@@ -642,6 +642,56 @@ public sealed class DefaultAsiBackboneEndpointGovernanceServiceBranchTests
     }
 
     /// <summary>
+    /// Verifies that skipping a missing policy evaluator does not skip a later required capability stage.
+    /// </summary>
+    [Fact]
+    public async Task EvaluateAsyncMissingPolicyEvaluatorOverrideStillEnforcesCapability()
+    {
+        using ServiceProvider services = CreateServices(
+            configure: static options => options.FailClosedWhenPolicyEvaluatorMissing = false);
+        using IServiceScope scope = services.CreateScope();
+        DefaultHttpContext httpContext = CreateHttpContext(scope.ServiceProvider);
+        var descriptor = EndpointGovernanceDescriptor.FromEndpoint(CreateEndpoint(
+            "policy.missing.fail-open.capability",
+            new GovernancePolicyAttribute(typeof(SamplePolicy)),
+            new RequireCapabilityGrantAttribute("robotics.execute")));
+        IEndpointGovernanceService service = scope.ServiceProvider.GetRequiredService<IEndpointGovernanceService>();
+
+        EndpointGovernanceResult result = await service.EvaluateAsync(
+            httpContext,
+            descriptor,
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.CanExecute);
+        Assert.Contains("endpoint.capability_validator.missing", Assert.IsType<GovernanceDecision>(result.Decision).ReasonCodes);
+    }
+
+    /// <summary>
+    /// Verifies that skipping a missing policy evaluator does not skip a later required audit stage.
+    /// </summary>
+    [Fact]
+    public async Task EvaluateAsyncMissingPolicyEvaluatorOverrideStillEnforcesAudit()
+    {
+        using ServiceProvider services = CreateServices(
+            configure: static options => options.FailClosedWhenPolicyEvaluatorMissing = false);
+        using IServiceScope scope = services.CreateScope();
+        DefaultHttpContext httpContext = CreateHttpContext(scope.ServiceProvider);
+        var descriptor = EndpointGovernanceDescriptor.FromEndpoint(CreateEndpoint(
+            "policy.missing.fail-open.audit",
+            new GovernancePolicyAttribute(typeof(SamplePolicy)),
+            new EmitGovernanceAuditAttribute()));
+        IEndpointGovernanceService service = scope.ServiceProvider.GetRequiredService<IEndpointGovernanceService>();
+
+        EndpointGovernanceResult result = await service.EvaluateAsync(
+            httpContext,
+            descriptor,
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.CanExecute);
+        Assert.Contains("endpoint.audit_sink.missing", Assert.IsType<GovernanceDecision>(result.Decision).ReasonCodes);
+    }
+
+    /// <summary>
     /// Verifies requested audit emission fails closed when no decision receipt sink is registered.
     /// </summary>
     [Fact]
@@ -690,6 +740,102 @@ public sealed class DefaultAsiBackboneEndpointGovernanceServiceBranchTests
 
         Assert.True(result.CanExecute);
         Assert.Null(result.FailureResult);
+    }
+
+    /// <summary>
+    /// Verifies that the missing-audit-sink compatibility override cannot erase a policy denial.
+    /// </summary>
+    [Fact]
+    public async Task EvaluateAsyncMissingAuditSinkOverridePreservesPolicyDenial()
+    {
+        var evaluator = new DelegatePolicyEvaluator(static (context, _) =>
+            ValueTask.FromResult(GovernanceDecision.Deny(
+                "policy.denied",
+                "Policy denied the operation.",
+                correlationId: context.CorrelationId)));
+        using ServiceProvider services = CreateServices(
+            evaluator,
+            configure: static options => options.FailClosedWhenAuditSinkMissing = false);
+        using IServiceScope scope = services.CreateScope();
+        DefaultHttpContext httpContext = CreateHttpContext(scope.ServiceProvider);
+        var descriptor = EndpointGovernanceDescriptor.FromEndpoint(CreateEndpoint(
+            "audit.missing.fail-open.denied",
+            new GovernancePolicyAttribute(typeof(SamplePolicy)),
+            new EmitGovernanceAuditAttribute()));
+        IEndpointGovernanceService service = scope.ServiceProvider.GetRequiredService<IEndpointGovernanceService>();
+
+        EndpointGovernanceResult result = await service.EvaluateAsync(
+            httpContext,
+            descriptor,
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.CanExecute);
+        Assert.True(Assert.IsType<GovernanceDecision>(result.Decision).IsDenied);
+    }
+
+    /// <summary>
+    /// Verifies that the missing-audit-sink compatibility override preserves non-allowed policy outcome mapping.
+    /// </summary>
+    /// <param name="outcome">The non-allowed policy outcome.</param>
+    [Theory]
+    [InlineData(GovernanceDecisionOutcome.Deferred)]
+    [InlineData(GovernanceDecisionOutcome.EscalationRecommended)]
+    public async Task EvaluateAsyncMissingAuditSinkOverridePreservesNonExecutableOutcome(
+        GovernanceDecisionOutcome outcome)
+    {
+        var evaluator = new DelegatePolicyEvaluator((context, _) =>
+            ValueTask.FromResult(CreateDecision(outcome, context.CorrelationId)));
+        using ServiceProvider services = CreateServices(
+            evaluator,
+            configure: static options => options.FailClosedWhenAuditSinkMissing = false);
+        using IServiceScope scope = services.CreateScope();
+        DefaultHttpContext httpContext = CreateHttpContext(scope.ServiceProvider);
+        var descriptor = EndpointGovernanceDescriptor.FromEndpoint(CreateEndpoint(
+            $"audit.missing.fail-open.{outcome}",
+            new GovernancePolicyAttribute(typeof(SamplePolicy)),
+            new EmitGovernanceAuditAttribute()));
+        IEndpointGovernanceService service = scope.ServiceProvider.GetRequiredService<IEndpointGovernanceService>();
+
+        EndpointGovernanceResult result = await service.EvaluateAsync(
+            httpContext,
+            descriptor,
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.CanExecute);
+        Assert.Equal(outcome, Assert.IsType<GovernanceDecision>(result.Decision).Outcome);
+    }
+
+    /// <summary>
+    /// Verifies that the missing-audit-sink compatibility override preserves an acknowledgment challenge.
+    /// </summary>
+    [Fact]
+    public async Task EvaluateAsyncMissingAuditSinkOverridePreservesAcknowledgmentChallenge()
+    {
+        var evaluator = new DelegatePolicyEvaluator(static (context, _) =>
+            ValueTask.FromResult(GovernanceDecision.RequireAcknowledgment(
+                "acknowledgment.required",
+                "The operation requires acknowledgment.",
+                correlationId: context.CorrelationId)));
+        using ServiceProvider services = CreateServices(
+            evaluator,
+            configure: static options => options.FailClosedWhenAuditSinkMissing = false);
+        using IServiceScope scope = services.CreateScope();
+        DefaultHttpContext httpContext = CreateAuthenticatedHttpContext(scope.ServiceProvider);
+        var descriptor = EndpointGovernanceDescriptor.FromEndpoint(CreateEndpoint(
+            "audit.missing.fail-open.acknowledgment",
+            new GovernancePolicyAttribute(typeof(SamplePolicy)),
+            new RequireAcknowledgmentAttribute(),
+            new EmitGovernanceAuditAttribute()));
+        IEndpointGovernanceService service = scope.ServiceProvider.GetRequiredService<IEndpointGovernanceService>();
+
+        EndpointGovernanceResult result = await service.EvaluateAsync(
+            httpContext,
+            descriptor,
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.CanExecute);
+        Assert.NotNull(result.AcknowledgmentChallenge);
+        Assert.True(Assert.IsType<GovernanceDecision>(result.Decision).RequiresAcknowledgment);
     }
 
     /// <summary>

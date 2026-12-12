@@ -182,7 +182,7 @@ public sealed class DefaultEndpointGovernanceService : IEndpointGovernanceServic
             optionalServices.GetPolicyEvaluator();
         if (evaluator is null)
         {
-            EndpointGovernanceResult terminalResult = endpointOptions.FailClosedWhenPolicyEvaluatorMissing
+            EndpointGovernanceResult? terminalResult = endpointOptions.FailClosedWhenPolicyEvaluatorMissing
                 ? CreateConfigurationFailure(
                     httpContext,
                     descriptor,
@@ -191,7 +191,12 @@ public sealed class DefaultEndpointGovernanceService : IEndpointGovernanceServic
                     "Endpoint governance policy metadata was present, but no AsiBackbone policy evaluator was registered.",
                     allowedDecision,
                     "aspnetcore.endpoint.governance.configuration.policy_evaluator")
-                : EndpointGovernanceResult.Allow(allowedDecision);
+                : null;
+
+            if (terminalResult is null)
+            {
+                EndpointGovernanceDiagnostics.LogMissingPolicyEvaluatorOverride(httpContext, descriptor.OperationName);
+            }
 
             return new DecisionStageResult(allowedDecision, terminalResult);
         }
@@ -236,6 +241,11 @@ public sealed class DefaultEndpointGovernanceService : IEndpointGovernanceServic
                     "aspnetcore.endpoint.governance.capability.configuration")
                 : null;
 
+            if (terminalResult is null)
+            {
+                EndpointGovernanceDiagnostics.LogMissingCapabilityValidatorOverride(httpContext, descriptor.OperationName);
+            }
+
             return new DecisionStageResult(decision, terminalResult);
         }
 
@@ -268,7 +278,7 @@ public sealed class DefaultEndpointGovernanceService : IEndpointGovernanceServic
         IDecisionReceiptSink? auditSink = optionalServices.GetAuditSink();
         if (auditSink is null)
         {
-            EndpointGovernanceResult terminalResult = endpointOptions.FailClosedWhenAuditSinkMissing
+            EndpointGovernanceResult? terminalResult = endpointOptions.FailClosedWhenAuditSinkMissing
                 ? CreateConfigurationFailure(
                     httpContext,
                     descriptor,
@@ -277,7 +287,12 @@ public sealed class DefaultEndpointGovernanceService : IEndpointGovernanceServic
                     "Endpoint governance audit emission was requested, but no host-owned audit sink was registered.",
                     decision,
                     "aspnetcore.endpoint.governance.configuration.audit_sink")
-                : EndpointGovernanceResult.Allow(decision);
+                : null;
+
+            if (terminalResult is null)
+            {
+                EndpointGovernanceDiagnostics.LogMissingAuditSinkOverride(httpContext, descriptor.OperationName);
+            }
 
             return new AuditStageResult(Actor: null, terminalResult);
         }

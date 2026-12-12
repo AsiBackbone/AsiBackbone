@@ -15,6 +15,17 @@ Consumers moving from `7.x` must follow [Upgrade from 7.x to 8.0](upgrade-700-to
 
 ## Breaking changes
 
+### Endpoint governance metadata is required by default (#965)
+
+`EndpointGovernanceOptions.RequireGovernanceMetadata` now defaults to `true`. When endpoint-governance middleware is
+enabled, selected endpoints without governance metadata are blocked unless marked with
+`AllowMissingGovernanceMetadata()`. Hosts can temporarily restore 7.x pass-through behavior by setting the option to
+`false`; exercised permissive metadata and missing-provider paths emit structured warnings when logging is available.
+
+Missing-policy-evaluator compatibility mode continues through capability and audit stages. Missing-audit-sink
+compatibility mode preserves the current decision and final outcome mapping instead of returning an allowed result.
+Middleware presence, ordering, durable audit, and operations outside the HTTP pipeline remain host responsibilities.
+
 ### Removed obsolete compatibility members (#929)
 
 The three members deprecated in `7.1.0` (2026-10-03) are removed. Each replacement shipped in `7.1.0` and is unchanged.

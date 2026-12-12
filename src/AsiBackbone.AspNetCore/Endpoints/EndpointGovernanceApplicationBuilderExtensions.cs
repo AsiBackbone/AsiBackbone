@@ -16,8 +16,9 @@ public static class EndpointGovernanceApplicationBuilderExtensions
     /// <para>
     /// This middleware governs the <em>selected</em> endpoint, so it must run after endpoint routing has selected one.
     /// Placed before routing, every request reaches it with no endpoint, no governance metadata is found, and the
-    /// request is forwarded ungoverned unless <see cref="EndpointGovernanceOptions.RequireGovernanceMetadata" />
-    /// is enabled. Register it after <c>UseRouting</c> and after authentication, so an actor context is available.
+    /// the request is blocked by the 8.0 default. A host using the explicit metadata compatibility opt-out would
+    /// forward it ungoverned. Register the middleware after <c>UseRouting</c> and after authentication, so an actor
+    /// context is available.
     /// </para>
     /// <para>
     /// A host that calls <c>UseRouting</c> explicitly can pass <paramref name="requireEndpointRoutingRegistered" /> to
@@ -46,7 +47,7 @@ public static class EndpointGovernanceApplicationBuilderExtensions
 
         return requireEndpointRoutingRegistered && !app.Properties.ContainsKey(EndpointRouteBuilderKey)
             ? throw new InvalidOperationException(
-                "AsiBackbone endpoint governance was registered before endpoint routing. Endpoint governance reads the selected endpoint's governance metadata, so it must run after UseRouting; placed earlier, every request arrives with no endpoint and is forwarded ungoverned unless RequireGovernanceMetadata is enabled. Call UseRouting before UseAsiBackboneEndpointGovernance, or pass requireEndpointRoutingRegistered: false if this host relies on WebApplication inserting routing automatically.")
+                "AsiBackbone endpoint governance was registered before endpoint routing. Endpoint governance reads the selected endpoint's governance metadata, so it must run after UseRouting; placed earlier, every request arrives with no endpoint and is blocked by default (or forwarded ungoverned when the metadata compatibility opt-out is enabled). Call UseRouting before UseAsiBackboneEndpointGovernance, or pass requireEndpointRoutingRegistered: false if this host relies on WebApplication inserting routing automatically.")
             : app.UseMiddleware<EndpointGovernanceMiddleware>();
     }
 }

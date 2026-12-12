@@ -60,7 +60,7 @@ public sealed class EndpointGovernanceOptions
     /// <summary>
     /// Gets or sets a value indicating whether selected endpoints without AsiBackbone governance metadata should fail closed.
     /// </summary>
-    public bool RequireGovernanceMetadata { get; set; }
+    public bool RequireGovernanceMetadata { get; set; } = true;
 
     /// <summary>
     /// Gets or sets a value indicating whether local-development ProblemDetails diagnostics should be emitted for endpoint governance failures.

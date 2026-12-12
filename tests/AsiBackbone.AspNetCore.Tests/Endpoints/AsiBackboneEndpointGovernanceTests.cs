@@ -44,20 +44,22 @@ public sealed class AsiBackboneEndpointGovernanceTests
     }
 
     /// <summary>
-    /// Verifies that the middleware skips governance when the endpoint has no governance metadata.
+    /// Verifies that the compatibility opt-out permits an endpoint with no governance metadata.
     /// </summary>
     /// <returns>A task representing the asynchronous operation.</returns>
     [Fact]
-    public async Task MiddlewareSkipsGovernanceWhenEndpointHasNoGovernanceMetadata()
+    public async Task MiddlewareCompatibilityOptOutSkipsGovernanceWhenEndpointHasNoGovernanceMetadata()
     {
         var httpContext = new DefaultHttpContext();
         httpContext.SetEndpoint(new Endpoint(static _ => Task.CompletedTask, new EndpointMetadataCollection(), "plain"));
         bool nextCalled = false;
-        EndpointGovernanceMiddleware middleware = CreateMiddleware(_ =>
-        {
-            nextCalled = true;
-            return Task.CompletedTask;
-        });
+        EndpointGovernanceMiddleware middleware = CreateMiddleware(
+            _ =>
+            {
+                nextCalled = true;
+                return Task.CompletedTask;
+            },
+            new EndpointGovernanceOptions { RequireGovernanceMetadata = false });
 
         await middleware.InvokeAsync(
             httpContext,
@@ -500,10 +502,7 @@ public sealed class AsiBackboneEndpointGovernanceTests
                 nextCalled = true;
                 return Task.CompletedTask;
             },
-            new EndpointGovernanceOptions
-            {
-                RequireGovernanceMetadata = true
-            });
+            new EndpointGovernanceOptions());
 
         await middleware.InvokeAsync(
             httpContext,
@@ -536,10 +535,7 @@ public sealed class AsiBackboneEndpointGovernanceTests
                 nextCalled = true;
                 return Task.CompletedTask;
             },
-            new EndpointGovernanceOptions
-            {
-                RequireGovernanceMetadata = true
-            });
+            new EndpointGovernanceOptions());
 
         await middleware.InvokeAsync(
             httpContext,

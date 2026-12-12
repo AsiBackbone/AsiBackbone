@@ -75,6 +75,11 @@ app.MapPost("/payments/approve", ApprovePaymentAsync)
 
 The middleware can evaluate the selected endpoint metadata, build an evaluation context, invoke the registered policy evaluator, and block execution with a safe HTTP result when policy, capability, or configuration checks fail closed.
 
+In 8.0, selected endpoints without governance metadata are blocked by default when the middleware is present. This
+detects metadata omissions only inside that pipeline. Service registration cannot prove that middleware was installed
+or ordered after routing, and AsiBackbone cannot observe execution that bypasses its middleware or manual gate.
+Startup options validation therefore validates detectable option errors without claiming application-wide coverage.
+
 HTTP middleware is not the whole enforcement story. It protects the HTTP edge where it is correctly registered. It does not automatically protect internal service methods, message consumers, background jobs, CLI tools, scheduled tasks, orchestration callbacks, or direct calls made outside the HTTP pipeline.
 
 ## Service-layer/manual gating pattern

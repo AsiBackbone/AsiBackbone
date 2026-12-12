@@ -69,7 +69,16 @@ public IActionResult ExecuteHighRiskAction()
 }
 ```
 
-The metadata layer is optional and ergonomic. It does not replace full manual wire-up. Hosts that attach policy metadata should register an `IGovernancePolicyEvaluator<GovernanceEvaluationContext>`. Hosts that attach capability metadata should register an `IEndpointCapabilityGrantValidator`, or opt in to the signed, request-bound grant validator with `AddAsiBackboneSignedCapabilityGrants(...)` plus a host-supplied verification service, use store, and request-binding provider such as `AddAsiBackboneFormFieldCapabilityGrantBinding()`. Hosts that request audit emission should register a host-owned `IDecisionReceiptSink`.
+The metadata layer is ergonomic and does not replace full manual wire-up. In 8.0, once the host enables this middleware,
+selected endpoints require governance metadata by default. Mark intentional public or health-endpoint exemptions with
+`AllowMissingGovernanceMetadata()`. A staged migration can temporarily set
+`EndpointGovernanceOptions.RequireGovernanceMetadata = false`, which restores 7.x pass-through behavior and emits a
+warning when exercised if logging is available. Hosts that attach policy metadata should register an
+`IGovernancePolicyEvaluator<GovernanceEvaluationContext>`. Hosts that attach capability metadata should register an
+`IEndpointCapabilityGrantValidator`, or opt in to the signed, request-bound grant validator with
+`AddAsiBackboneSignedCapabilityGrants(...)` plus a host-supplied verification service, use store, and request-binding
+provider such as `AddAsiBackboneFormFieldCapabilityGrantBinding()`. Hosts that request audit emission should register a
+host-owned `IDecisionReceiptSink`.
 
 ## Hosted outbox drain
 
@@ -114,7 +123,7 @@ The default resolver:
 - emits safe request metadata such as method, route pattern, endpoint display name, and route values;
 - excludes sensitive request data such as headers, query strings, request bodies, cookies, and tokens by default.
 
-Set `TrustInboundCorrelationIdHeaders` to `true` only behind a trusted ingress that removes caller-supplied values for the configured headers and writes its own correlation identifier. Opted-in values are trimmed and accepted only when printable and no longer than `GovernanceIdentifierLimits.MaximumLength`. Invalid values are discarded in full rather than truncated or partially sanitized. Do not enable header trust for requests received directly from untrusted callers, because doing so lets a caller choose the audit correlation key.
+Set `TrustInboundCorrelationIdHeaders` to `true` only behind a trusted ingress that removes caller-supplied values for the configured headers and writes its own correlation identifier. Opted-in values are trimmed and accepted only when printable and no longer than `GovernanceIdentifierLimits.MaximumLength`. Invalid values are discarded in full rather than truncated or partially sanitized. Accepting a trusted header emits a structured warning when logging is available, without logging the value. Do not enable header trust for requests received directly from untrusted callers, because doing so lets a caller choose the audit correlation key. A correlation identifier is not identity, authorization, proof of ingress provenance, or a uniqueness guarantee.
 
 Example usage:
 

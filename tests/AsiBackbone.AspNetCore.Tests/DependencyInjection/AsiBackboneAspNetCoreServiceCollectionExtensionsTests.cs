@@ -43,6 +43,8 @@ public sealed class AsiBackboneAspNetCoreServiceCollectionExtensionsTests
         Assert.Equal("X-Correlation-ID", options.CorrelationIdHeaderName);
         Assert.Contains("X-Request-ID", options.CorrelationIdHeaderNames);
         Assert.Contains("Traceparent", options.CorrelationIdHeaderNames);
+        EndpointGovernanceOptions endpointOptions = provider.GetRequiredService<IOptions<EndpointGovernanceOptions>>().Value;
+        Assert.True(endpointOptions.RequireGovernanceMetadata);
     }
 
     /// <summary>

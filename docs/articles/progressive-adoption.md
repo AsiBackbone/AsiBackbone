@@ -19,6 +19,12 @@ Most new users should start with one of these paths:
 
 Everything else is an add-on.
 
+Progressive adoption does not make an enabled HTTP middleware boundary silently permissive. In 8.0,
+`UseAsiBackboneEndpointGovernance()` requires metadata on selected endpoints by default. Mark deliberate public or
+health-endpoint exemptions with `AllowMissingGovernanceMetadata()`, or use the documented global compatibility opt-out
+temporarily while inventorying routes. Core-only, service-layer, background, and message-processing adoption remains
+valid without ASP.NET Core middleware; the host must enforce each decision at the boundary it selected.
+
 ## Adoption ladder
 
 | Level | Capability | Use when | Typical packages |

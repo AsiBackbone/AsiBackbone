@@ -77,6 +77,13 @@ public sealed class EndpointGovernanceMiddleware
                 return;
             }
 
+            if (!options.RequireGovernanceMetadata && !endpointAllowsMissingGovernance)
+            {
+                EndpointGovernanceDiagnostics.LogMissingMetadataOverride(
+                    httpContext,
+                    endpoint?.DisplayName ?? descriptor.OperationName);
+            }
+
             await next(httpContext).ConfigureAwait(false);
             return;
         }

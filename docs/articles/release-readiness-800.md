@@ -43,6 +43,19 @@ and are tracked in issue #929.
 | Release build and tests | `dotnet build` (Release) succeeds with warnings as errors; `dotnet test` passes (skipped tests require external database connection strings). |
 | Documentation | Changelog, these draft release notes, [Upgrade from 7.x to 8.0](upgrade-700-to-800.md), and the `ASIB901`–`ASIB903` guides list all three removals. |
 
+## Evidence for #965: host governance integration hardening
+
+- [x] Endpoint-governance middleware requires metadata by default; intentional endpoint exemptions and the global
+  compatibility opt-out are covered by tests.
+- [x] Missing policy, capability, and audit providers fail closed by default; compatibility overrides preserve later
+  stages and non-executable decisions.
+- [x] Exercised permissive settings emit structured warnings when logging is available, and trusted inbound correlation
+  values are never included in those warnings.
+- [x] Core empty-policy defaults, explicit opt-out warnings, empty builder composition, and partial registrations retain
+  regression coverage.
+- [x] Migration and enforcement-boundary documentation distinguish Core decisions, HTTP middleware coverage, durable
+  host audit, and operations outside the framework.
+
 ## Remaining validation before tag
 
 - [ ] Repository build, tests, formatting, public API validation, package validation, and package metadata validation

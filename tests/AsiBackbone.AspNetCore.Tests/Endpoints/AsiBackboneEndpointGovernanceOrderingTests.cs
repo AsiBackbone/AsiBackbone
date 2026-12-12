@@ -16,16 +16,16 @@ namespace AsiBackbone.AspNetCore.Tests.Endpoints;
 public sealed class AsiBackboneEndpointGovernanceOrderingTests
 {
     /// <summary>
-    /// Verifies that a request with no selected endpoint is forwarded under default options.
+    /// Verifies that a request with no selected endpoint fails closed under the 8.0 default.
     /// </summary>
     /// <remarks>
-    /// This is the permissive default the ordering requirement exists to guard. A null endpoint is also normal for a
-    /// request that simply matched no route, so forwarding is correct here; it is only dangerous when it is caused by
-    /// the middleware running before routing, where it makes every request look ungoverned.
+    /// A null endpoint may mean that no route matched or that middleware ran before routing. The 8.0 default blocks
+    /// both cases; hosts that want unmatched routes to flow to later middleware must use the explicit compatibility
+    /// opt-out or place the governance middleware in a mapped branch.
     /// </remarks>
     /// <returns>A task that represents the asynchronous test operation.</returns>
     [Fact]
-    public async Task NullEndpointIsForwardedUnderDefaultOptions()
+    public async Task NullEndpointFailsClosedUnderDefaultOptions()
     {
         bool nextCalled = false;
         EndpointGovernanceMiddleware middleware = CreateMiddleware(
@@ -38,16 +38,16 @@ public sealed class AsiBackboneEndpointGovernanceOrderingTests
 
         await middleware.InvokeAsync(httpContext, new AllowingGovernanceService());
 
-        Assert.True(nextCalled);
-        Assert.Equal(StatusCodes.Status200OK, httpContext.Response.StatusCode);
+        Assert.False(nextCalled);
+        Assert.Equal(StatusCodes.Status403Forbidden, httpContext.Response.StatusCode);
     }
 
     /// <summary>
-    /// Verifies that a request with no selected endpoint fails closed when governance metadata is required.
+    /// Verifies that a request with no selected endpoint is forwarded only with the compatibility opt-out.
     /// </summary>
     /// <returns>A task that represents the asynchronous test operation.</returns>
     [Fact]
-    public async Task NullEndpointFailsClosedWhenGovernanceMetadataIsRequired()
+    public async Task NullEndpointIsForwardedWhenGovernanceMetadataCompatibilityOptOutIsEnabled()
     {
         bool nextCalled = false;
         EndpointGovernanceMiddleware middleware = CreateMiddleware(
@@ -56,13 +56,13 @@ public sealed class AsiBackboneEndpointGovernanceOrderingTests
                 nextCalled = true;
                 return Task.CompletedTask;
             },
-            new EndpointGovernanceOptions { RequireGovernanceMetadata = true });
+            new EndpointGovernanceOptions { RequireGovernanceMetadata = false });
         HttpContext httpContext = CreateHttpContext();
 
         await middleware.InvokeAsync(httpContext, new AllowingGovernanceService());
 
-        Assert.False(nextCalled);
-        Assert.Equal(StatusCodes.Status403Forbidden, httpContext.Response.StatusCode);
+        Assert.True(nextCalled);
+        Assert.Equal(StatusCodes.Status200OK, httpContext.Response.StatusCode);
     }
 
     /// <summary>

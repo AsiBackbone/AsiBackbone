@@ -70,6 +70,7 @@ public sealed class HttpContextGovernanceRequestCorrelationResolver : IHttpGover
                     string? normalizedCandidate = NormalizeClientCorrelationId(candidate);
                     if (normalizedCandidate is not null)
                     {
+                        Endpoints.EndpointGovernanceDiagnostics.LogTrustedCorrelationHeader(httpContext, headerName);
                         return normalizedCandidate;
                     }
                 }

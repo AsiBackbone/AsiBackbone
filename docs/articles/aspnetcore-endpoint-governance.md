@@ -31,7 +31,7 @@ app.UseAuthorization();
 app.UseAsiBackboneEndpointGovernance();
 ```
 
-Placed before routing, every request reaches the middleware with no endpoint. No governance metadata is found, and the request is forwarded **ungoverned** unless `RequireGovernanceMetadata` is enabled. Nothing fails; endpoints that declare policies, capability grants, or handshakes are simply never evaluated.
+Placed before routing, every request reaches the middleware with no endpoint. In 8.0 the default `RequireGovernanceMetadata = true` blocks those requests, reports `aspnetcore.endpoint.governance.unresolved_endpoint`, and exposes the ordering mistake. A host using the explicit compatibility opt-out below would instead forward every request **ungoverned**, so middleware ordering remains a host responsibility.
 
 A Minimal API host that never calls `UseRouting` is still correct: `WebApplication` inserts routing at the front of the pipeline when endpoints are mapped, so the endpoint is available by the time this middleware runs.
 
@@ -153,6 +153,12 @@ current decision still proceeds through audit, acknowledgment, escalation, and f
 configuration failure does not turn an acknowledgment-required decision into an allowed one, and it does not bypass a
 requested audit or the `FailClosedWhenAuditSinkMissing` check.
 
+The equivalent policy-evaluator and audit-sink compatibility overrides also skip only their unavailable stage.
+`FailClosedWhenPolicyEvaluatorMissing = false` continues through capability and audit requirements.
+`FailClosedWhenAuditSinkMissing = false` preserves the current denial, deferral, escalation, warning, or
+acknowledgment-required outcome and final result mapping; it never converts a non-executable decision into authority to
+execute.
+
 Hosts that carry request-bound, signed grants instead of claims can opt in to `SignedCapabilityGrantEndpointValidator`
 with `AddAsiBackboneSignedCapabilityGrants(...)`. It denies every grant validation failure, including those the core
 validator would defer, escalate, or answer with an acknowledgment requirement, and records the accepted grant identifier
@@ -249,18 +255,34 @@ See [Endpoint Governance Development Diagnostics](endpoint-governance-developmen
 
 ## Strict metadata enforcement
 
-By default, endpoint governance remains opt-in. Endpoints without AsiBackbone governance metadata pass through to the next middleware. This mirrors common ASP.NET Core adoption patterns and preserves backwards compatibility.
+Starting in 8.0, enabling endpoint-governance middleware requires governance metadata on every selected endpoint by
+default. Endpoints without AsiBackbone governance metadata are blocked. Public endpoints, health endpoints, and other
+intentional exemptions should carry explicit endpoint metadata:
 
-Regulated or governance-sensitive hosts can enable fail-closed metadata enforcement:
+```csharp
+app.MapGet("/health", () => Results.Ok())
+    .AllowMissingGovernanceMetadata();
+```
+
+For staged migration from 7.x, a host may temporarily restore the old pass-through behavior:
 
 ```csharp
 builder.Services.Configure<EndpointGovernanceOptions>(options =>
 {
-    options.RequireGovernanceMetadata = true;
+    options.RequireGovernanceMetadata = false;
 });
 ```
 
-When enabled, selected endpoints without governance metadata are blocked before execution unless the endpoint explicitly allows missing governance metadata. This option does not replace ASP.NET Core authentication or authorization. It only prevents accidental governance bypass caused by missing AsiBackbone endpoint metadata. The default strict-metadata rejection also uses the bodyless generic `403 Forbidden` response unless `DefaultForbiddenResultFactory` is configured or development diagnostics are enabled in a Development environment.
+The compatibility opt-out emits a structured warning when an unmarked endpoint passes through and a logger is
+available. Missing-provider overrides and accepted trusted-ingress correlation headers likewise emit structured
+warnings. These logs are operational diagnostics, not durable decision receipts; no warning can be emitted when the
+host removes logging. Selected endpoints remain outside governance coverage when middleware is absent, misplaced, or
+explicitly bypassed, and operations invoked outside the HTTP pipeline are not protected by this adapter.
+
+This option does not replace ASP.NET Core authentication or authorization. It only prevents accidental governance
+bypass caused by missing AsiBackbone endpoint metadata. The default strict-metadata rejection uses the bodyless generic
+`403 Forbidden` response unless `DefaultForbiddenResultFactory` is configured or development diagnostics are enabled
+in a Development environment.
 
 ## Relation to full manual wire-up
 

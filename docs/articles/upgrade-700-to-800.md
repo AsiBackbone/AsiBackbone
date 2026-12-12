@@ -6,6 +6,41 @@
 > before the tag, as the [deprecation and major-release policy](api-compatibility-and-semver.md#deprecation-and-major-release-policy)
 > requires.
 
+## Endpoint governance metadata is required by default
+
+In 7.x, `UseAsiBackboneEndpointGovernance()` passed selected endpoints with no AsiBackbone governance metadata to the
+next middleware unless a host opted into `EndpointGovernanceOptions.RequireGovernanceMetadata`. In 8.0 that option
+defaults to `true`. An unmarked endpoint, or a request that reaches the middleware before routing has selected an
+endpoint, is blocked with the generic `403 Forbidden` path.
+
+Inventory every route covered by the middleware. Add governance metadata to protected routes and mark deliberate
+public, health, or compatibility exemptions explicitly:
+
+```csharp
+app.MapGet("/health", () => Results.Ok())
+    .AllowMissingGovernanceMetadata();
+```
+
+A host that needs staged migration can temporarily restore 7.x behavior:
+
+```csharp
+builder.Services.Configure<EndpointGovernanceOptions>(options =>
+{
+    options.RequireGovernanceMetadata = false;
+});
+```
+
+When logging is available, the global opt-out warns whenever it passes an unmarked endpoint. The three missing-provider
+compatibility settings also warn when exercised, and now skip only the unavailable stage: a missing policy evaluator
+cannot skip capability or audit, and a missing audit sink cannot turn a denial, deferral, escalation, or required
+acknowledgment into an executable result. These warnings are not durable audit receipts.
+
+Place the middleware after routing and authentication. Registration alone cannot prove that the middleware is present
+or correctly ordered, and it cannot govern internal methods, background work, message handlers, direct calls, or any
+other operation outside the framework boundary. Installing the package does not automatically protect all application
+operations; the host owns execution enforcement, authentication, authorization, durable audit storage, monitoring,
+and every non-HTTP governance boundary.
+
 ## Removed obsolete compatibility members
 
 AsiBackbone `7.1.0` (2026-10-03) deprecated three public members with the compiler diagnostics `ASIB901`, `ASIB902`,

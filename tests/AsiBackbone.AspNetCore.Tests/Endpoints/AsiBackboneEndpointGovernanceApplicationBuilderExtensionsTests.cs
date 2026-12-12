@@ -21,6 +21,7 @@ public sealed class AsiBackboneEndpointGovernanceApplicationBuilderExtensionsTes
     {
         ServiceCollection services = new();
         _ = services.AddAsiBackboneAspNetCore();
+        _ = services.Configure<EndpointGovernanceOptions>(options => options.RequireGovernanceMetadata = false);
         using ServiceProvider provider = services.BuildServiceProvider();
         var app = new ApplicationBuilder(provider);
         bool terminalCalled = false;

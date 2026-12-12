@@ -52,7 +52,7 @@ app.UseAsiBackboneEndpointGovernance();
 | `EndpointGovernanceOptions.FailClosedWhenPolicyEvaluatorMissing` | `true` | Endpoints requesting policy evaluation fail closed when the evaluator is absent. |
 | `EndpointGovernanceOptions.FailClosedWhenCapabilityValidatorMissing` | `true` | Capability-gated endpoints fail closed when the host validator is absent. |
 | `EndpointGovernanceOptions.FailClosedWhenAuditSinkMissing` | `true` | Endpoints requesting governance audit fail closed when the host decision receipt sink is absent. |
-| `EndpointGovernanceOptions.RequireGovernanceMetadata` | `true` | Endpoints must be governed or explicitly marked as intentionally exempt. |
+| `EndpointGovernanceOptions.RequireGovernanceMetadata` | `true` | Reinforces the 8.0 default: endpoints must be governed or explicitly marked as intentionally exempt. |
 | `EndpointGovernanceOptions.IncludeDevelopmentDiagnosticsMetadataValues` | `false` | Development diagnostics may retain bounded keys, but metadata values remain redacted. |
 
 The registered metadata sanitizer normalizes metadata into a new collection, applies host classifiers in registration order, performs redaction, dropping, warning, or denial, and then applies the recommended metadata budget. A denied sanitation result blocks endpoint governance before policy evaluation, audit emission, acknowledgment challenge construction, or endpoint execution.
