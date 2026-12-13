@@ -36,6 +36,8 @@ param(
 #
 # Dispositions live in .zap/alert-dispositions.json. Each one names one rule, one target, one anchored path pattern
 # relative to the ephemeral origin, a classification, a rationale, an owner, a review-by date, and a review condition.
+# Optional confidence and empty-evidence conditions must match the corresponding scanner fields exactly; missing fields
+# cannot establish a match.
 # Defects are fixed, never dispositioned. An entry past its review-by date suppresses nothing, and no entry may match the
 # canary path.
 
@@ -44,10 +46,48 @@ $ErrorActionPreference = 'Stop'
 
 $script:Targets = @('plain-sample', 'packaged-template')
 $script:DispositionKinds = @('acceptable-behavior', 'scanner-limitation', 'out-of-scope')
-$script:DispositionFields = @('pluginId', 'target', 'pathPattern', 'disposition', 'rationale', 'owner', 'reviewBy', 'reviewCondition')
+$script:RequiredDispositionFields = @('pluginId', 'target', 'pathPattern', 'disposition', 'rationale', 'owner', 'reviewBy', 'reviewCondition')
+$script:OptionalDispositionFields = @('confidence', 'evidenceCondition')
+$script:DispositionFields = @($script:RequiredDispositionFields + $script:OptionalDispositionFields)
 $script:RiskNames = [ordered]@{ '3' = 'High'; '2' = 'Medium'; '1' = 'Low'; '0' = 'Informational' }
 $script:RiskCodes = @{ 'None' = [int]::MaxValue; 'Low' = 1; 'Medium' = 2; 'High' = 3 }
+$script:ConfidenceValues = @('False Positive', 'Low', 'Medium', 'High', 'Confirmed')
 $script:MaxReviewDays = 180
+
+function ConvertTo-MarkdownText {
+    param([AllowEmptyString()][string] $Text)
+
+    $escaped = [regex]::Replace(($Text -replace '[\r\n]+', ' '), '([\\`*_{}\[\]()#+\-.!|>])', '\$1')
+    return [Net.WebUtility]::HtmlEncode($escaped)
+}
+
+function Get-SafeUrlDisplay {
+    param([AllowEmptyString()][string] $Url)
+
+    if ([string]::IsNullOrWhiteSpace($Url)) {
+        return '(missing URL)'
+    }
+
+    $uri = $null
+    if ([uri]::TryCreate($Url.Trim(), [UriKind]::Absolute, [ref] $uri)) {
+        $authority = if ($uri.IsDefaultPort) { $uri.Host } else { "$($uri.Host):$($uri.Port)" }
+        $path = if ($uri.AbsolutePath -ceq '/') { '/' } else { '/<path-redacted>' }
+        return "$($uri.Scheme)://$authority$path" + $(if ([string]::IsNullOrEmpty($uri.Query)) { '' } else { '?<redacted>' })
+    }
+
+    return '(invalid URL redacted)'
+}
+
+function Get-SafeDispositionScope {
+    param([Parameter(Mandatory)][string] $Pattern)
+
+    $queryStart = $Pattern.IndexOf('\?', [StringComparison]::Ordinal)
+    if ($queryStart -lt 0) {
+        return $Pattern
+    }
+
+    return $Pattern.Substring(0, $queryStart) + '$ (query constrained; values omitted)'
+}
 
 function Assert-LoopbackOrigin {
     param([Parameter(Mandatory)][string] $Origin)
@@ -185,7 +225,7 @@ function ConvertTo-DispositionList {
         }
 
         $values = @{}
-        foreach ($field in $script:DispositionFields) {
+        foreach ($field in $script:RequiredDispositionFields) {
             $property = $entry.PSObject.Properties[$field]
             $value = $null
             if ($null -ne $property) {
@@ -199,6 +239,17 @@ function ConvertTo-DispositionList {
             $values[$field] = $value.Trim()
         }
 
+        foreach ($field in $script:OptionalDispositionFields) {
+            $property = $entry.PSObject.Properties[$field]
+            if ($null -ne $property) {
+                if ($property.Value -isnot [string] -or [string]::IsNullOrWhiteSpace([string] $property.Value)) {
+                    throw "$label optional field '$field' must be a non-empty JSON string when present."
+                }
+
+                $values[$field] = ([string] $property.Value).Trim()
+            }
+        }
+
         if ($values.pluginId -notmatch '^[0-9]+$') {
             throw "$label has non-numeric pluginId '$($values.pluginId)'."
         }
@@ -209,6 +260,14 @@ function ConvertTo-DispositionList {
 
         if ($script:DispositionKinds -cnotcontains $values.disposition) {
             throw "$label disposition must be one of $($script:DispositionKinds -join ', '); defects are fixed, not dispositioned: '$($values.disposition)'."
+        }
+
+        if ($values.ContainsKey('confidence') -and $script:ConfidenceValues -cnotcontains $values.confidence) {
+            throw "$label confidence must be one of $($script:ConfidenceValues -join ', '): '$($values.confidence)'."
+        }
+
+        if ($values.ContainsKey('evidenceCondition') -and $values.evidenceCondition -cne 'empty') {
+            throw "$label evidenceCondition must be 'empty'; evidence content is never copied into disposition files."
         }
 
         $reviewBy = [datetime]::MinValue
@@ -270,8 +329,12 @@ function ConvertTo-DispositionList {
                 PathPattern = $pattern
                 Regex       = $regex
                 Disposition = $values.disposition
+                Rationale   = $values.rationale
                 Owner       = $values.owner
                 ReviewBy    = $reviewBy.Date
+                ReviewCondition = $values.reviewCondition
+                Confidence  = if ($values.ContainsKey('confidence')) { $values.confidence } else { $null }
+                EvidenceCondition = if ($values.ContainsKey('evidenceCondition')) { $values.evidenceCondition } else { $null }
             })
         $index++
     }
@@ -330,7 +393,7 @@ function Get-DastGateResult {
         $siteCount++
         $siteName = [string] $site.'@name'
         if (-not [string]::Equals($siteName, $Origin, [StringComparison]::OrdinalIgnoreCase)) {
-            [void] $scopeViolations.Add("report site: $siteName")
+            [void] $scopeViolations.Add("report site: $(Get-SafeUrlDisplay -Url $siteName)")
         }
 
         $siteAlerts = if ($null -ne $site.PSObject.Properties['alerts']) { @($site.alerts) } else { @() }
@@ -348,16 +411,18 @@ function Get-DastGateResult {
             $pluginId = [string] $alert.pluginid
             $instances = if ($null -ne $alert.PSObject.Properties['instances']) { @($alert.instances | Where-Object { $null -ne $_ }) } else { @() }
             $suppressed = 0
+            $scannerChecks = 0
             foreach ($instance in $instances) {
                 $relative = Get-OriginRelativePath -Url ([string] $instance.uri) -Origin $Origin
                 if ($null -eq $relative) {
-                    [void] $scopeViolations.Add("alert instance: $($instance.uri)")
+                    [void] $scopeViolations.Add("alert instance: $(Get-SafeUrlDisplay -Url ([string] $instance.uri))")
                     continue
                 }
 
                 if ($relative -ceq $Canary) {
                     if ($pluginId -eq $CanaryRule) {
                         $canaryDetected = $true
+                        $scannerChecks++
                     }
 
                     # Defense in depth: the loader already rejects patterns that match the canary.
@@ -365,11 +430,28 @@ function Get-DastGateResult {
                 }
 
                 foreach ($disposition in $inForce) {
-                    if ($disposition.PluginId -eq $pluginId -and $disposition.Regex.IsMatch($relative)) {
-                        $matchCounts[$disposition.Index]++
-                        $suppressed++
-                        break
+                    if ($disposition.PluginId -ne $pluginId -or -not $disposition.Regex.IsMatch($relative)) {
+                        continue
                     }
+
+                    if ($null -ne $disposition.Confidence) {
+                        $confidenceProperty = $alert.PSObject.Properties['confidence']
+                        if ($null -eq $confidenceProperty -or [string] $confidenceProperty.Value -cne $disposition.Confidence) {
+                            continue
+                        }
+                    }
+
+                    if ($disposition.EvidenceCondition -ceq 'empty') {
+                        $evidenceProperty = $instance.PSObject.Properties['evidence']
+                        if ($null -eq $evidenceProperty -or $evidenceProperty.Value -isnot [string] -or
+                            -not [string]::IsNullOrEmpty([string] $evidenceProperty.Value)) {
+                            continue
+                        }
+                    }
+
+                    $matchCounts[$disposition.Index]++
+                    $suppressed++
+                    break
                 }
             }
 
@@ -389,6 +471,7 @@ function Get-DastGateResult {
                 Instances    = $total
                 Suppressed   = $suppressed
                 Unsuppressed = $unsuppressed
+                ScannerChecks = $scannerChecks
             }
             $alerts.Add($entry)
             if ([int] $riskCode -ge $thresholdCode -and $unsuppressed -gt 0) {
@@ -407,7 +490,7 @@ function Get-DastGateResult {
         }
 
         if ($null -eq (Get-OriginRelativePath -Url $line -Origin $Origin)) {
-            [void] $scopeViolations.Add("requested URL: $($line.Trim())")
+            [void] $scopeViolations.Add("requested URL: $(Get-SafeUrlDisplay -Url $line)")
         }
     }
 
@@ -416,17 +499,49 @@ function Get-DastGateResult {
         [void] $scopeViolations.Add('exported URL list is empty')
     }
 
+    $severity = [ordered]@{}
+    foreach ($riskName in $script:RiskNames.Values) {
+        $riskAlerts = @($alerts | Where-Object { $_.Risk -ceq $riskName })
+        $detectedCount = 0
+        $suppressedCount = 0
+        $unsuppressedCount = 0
+        foreach ($riskAlert in $riskAlerts) {
+            $detectedCount += $riskAlert.Instances
+            $suppressedCount += $riskAlert.Suppressed
+            $unsuppressedCount += $riskAlert.Unsuppressed
+        }
+        $severity[$riskName] = [pscustomobject]@{
+            Detected     = $detectedCount
+            Suppressed   = $suppressedCount
+            Unsuppressed = $unsuppressedCount
+        }
+    }
+
+    $applied = @($inForce | Where-Object { $matchCounts[$_.Index] -gt 0 } | ForEach-Object {
+            [pscustomobject]@{
+                Disposition = $_
+                Matched     = $matchCounts[$_.Index]
+            }
+        })
+    $unsuppressedAtThreshold = 0
+    foreach ($violation in $violations) {
+        $unsuppressedAtThreshold += $violation.Unsuppressed
+    }
+
     return [pscustomobject]@{
         Target          = $TargetName
         Origin          = $Origin
         Threshold       = $Threshold
         Alerts          = @($alerts | Sort-Object -Property @{ Expression = 'RiskCode'; Descending = $true }, PluginId)
+        Severity        = $severity
         Violations      = @($violations)
+        UnsuppressedAtThreshold = $unsuppressedAtThreshold
         ScopeViolations = @($scopeViolations)
         CanaryDetected  = $canaryDetected
         RequestedCount  = $requestedCount
         InForce         = $inForce.Count
         Expired         = @($expired)
+        Applied         = $applied
         Unused          = @($inForce | Where-Object { $matchCounts[$_.Index] -eq 0 })
         Passed          = ($violations.Count -eq 0 -and $scopeViolations.Count -eq 0 -and $canaryDetected)
     }
@@ -439,34 +554,66 @@ function Format-DastGateSummary {
     $verdict = if ($Result.Passed) { 'passed' } else { 'FAILED' }
     $lines.Add("### ZAP DAST smoke: $($Result.Target)")
     $lines.Add('')
-    $lines.Add("Alert gate: **$verdict** (fails on unsuppressed $($Result.Threshold) or higher)")
+    $lines.Add("Target: **$($Result.Target)** (``$($Result.Origin)``) | Gate: **$verdict** | Threshold: **$($Result.Threshold)** | Unsuppressed instances at or above threshold: **$($Result.UnsuppressedAtThreshold)**")
     $lines.Add('')
-    $lines.Add("Target: ``$($Result.Origin)`` | URLs requested: $($Result.RequestedCount) | Canary detected: $($Result.CanaryDetected) | Dispositions in force: $($Result.InForce)")
+    $scopeStatus = if ($Result.ScopeViolations.Count -eq 0) { 'passed' } else { "**FAILED** ($($Result.ScopeViolations.Count) violation(s))" }
+    $canaryStatus = if ($Result.CanaryDetected) { 'detected' } else { '**MISSING**' }
+    $lines.Add("- Scope guard: $scopeStatus")
+    $lines.Add("- Scanner check: $canaryStatus")
+    $lines.Add("- URLs requested: $($Result.RequestedCount) | Dispositions in force: $($Result.InForce)")
     $lines.Add('')
-    if ($Result.Alerts.Count -eq 0) {
-        $lines.Add('No alerts were raised.')
+    $lines.Add('| Risk | Detected | Suppressed | Unsuppressed |')
+    $lines.Add('| --- | ---: | ---: | ---: |')
+    foreach ($risk in $script:RiskNames.Values) {
+        $row = $Result.Severity[$risk]
+        $lines.Add("| $risk | $($row.Detected) | $($row.Suppressed) | $($row.Unsuppressed) |")
     }
-    else {
+
+    if ($Result.Applied.Count -gt 0) {
+        $lines.Add('')
+        $lines.Add('Applied reviewed dispositions:')
+        foreach ($applied in $Result.Applied) {
+            $disposition = $applied.Disposition
+            $scope = ConvertTo-MarkdownText -Text (Get-SafeDispositionScope -Pattern $disposition.PathPattern)
+            $rationale = ConvertTo-MarkdownText -Text $disposition.Rationale
+            $owner = ConvertTo-MarkdownText -Text $disposition.Owner
+            $reviewCondition = ConvertTo-MarkdownText -Text $disposition.ReviewCondition
+            $conditions = @()
+            if ($null -ne $disposition.Confidence) { $conditions += "confidence must remain $($disposition.Confidence)" }
+            if ($disposition.EvidenceCondition -ceq 'empty') { $conditions += 'the scanner evidence field must be present and empty' }
+            $conditionText = if ($conditions.Count -eq 0) { '' } else { "; match conditions: $($conditions -join ', ')" }
+            $lines.Add("- Rule $($disposition.PluginId), scope ``$scope``: $($applied.Matched) instance(s) suppressed as $($disposition.Disposition). Rationale: $rationale. Owner: $owner. Review by $($disposition.ReviewBy.ToString('yyyy-MM-dd')); review trigger: $reviewCondition$conditionText.")
+        }
+    }
+
+    if ($Result.Alerts.Count -gt 0) {
+        $lines.Add('')
         $lines.Add('| Risk | Rule | Alert | Instances | Suppressed | Unsuppressed |')
         $lines.Add('| --- | ---: | --- | ---: | ---: | ---: |')
         foreach ($alert in $Result.Alerts) {
-            $lines.Add("| $($alert.Risk) | $($alert.PluginId) | $($alert.Name -replace '\|', '\|') | $($alert.Instances) | $($alert.Suppressed) | $($alert.Unsuppressed) |")
+            $name = ConvertTo-MarkdownText -Text $alert.Name
+            if ($alert.ScannerChecks -gt 0) {
+                $name += " ($($alert.ScannerChecks) designated scanner-check instance(s))"
+            }
+            $lines.Add("| $($alert.Risk) | $($alert.PluginId) | $name | $($alert.Instances) | $($alert.Suppressed) | $($alert.Unsuppressed) |")
         }
     }
 
     foreach ($violation in $Result.ScopeViolations) {
         $lines.Add('')
-        $lines.Add("- Scope violation: $violation")
+        $lines.Add("- Scope violation: $(ConvertTo-MarkdownText -Text $violation)")
     }
 
     foreach ($disposition in $Result.Expired) {
         $lines.Add('')
-        $lines.Add("- Expired disposition #$($disposition.Index) (rule $($disposition.PluginId), ``$($disposition.PathPattern)``, review by $($disposition.ReviewBy.ToString('yyyy-MM-dd'))) no longer suppresses anything.")
+        $safeScope = ConvertTo-MarkdownText -Text (Get-SafeDispositionScope -Pattern $disposition.PathPattern)
+        $lines.Add("- Expired disposition #$($disposition.Index) (rule $($disposition.PluginId), ``$safeScope``, review by $($disposition.ReviewBy.ToString('yyyy-MM-dd'))) no longer suppresses anything.")
     }
 
     foreach ($disposition in $Result.Unused) {
         $lines.Add('')
-        $lines.Add("- Disposition #$($disposition.Index) (rule $($disposition.PluginId), ``$($disposition.PathPattern)``) matched nothing; review whether it can be removed.")
+        $safeScope = ConvertTo-MarkdownText -Text (Get-SafeDispositionScope -Pattern $disposition.PathPattern)
+        $lines.Add("- Disposition #$($disposition.Index) (rule $($disposition.PluginId), ``$safeScope``) matched nothing; review whether it can be removed.")
     }
 
     return ($lines -join [Environment]::NewLine)
@@ -490,8 +637,19 @@ if ($SelfTest) {
     }
 
     function New-Disposition {
-        param([string] $Plugin = '10038', [string] $Pattern = '^/sample/decision$', [string] $ReviewBy = '2027-01-01', [string] $Disposition = 'acceptable-behavior', [string] $TargetName = 'plain-sample')
-        return [ordered]@{ pluginId = $Plugin; target = $TargetName; pathPattern = $Pattern; disposition = $Disposition; rationale = 'self-test'; owner = '@self-test'; reviewBy = $ReviewBy; reviewCondition = 'self-test' }
+        param(
+            [string] $Plugin = '10038',
+            [string] $Pattern = '^/sample/decision$',
+            [string] $ReviewBy = '2027-01-01',
+            [string] $Disposition = 'acceptable-behavior',
+            [string] $TargetName = 'plain-sample',
+            [string] $Confidence,
+            [string] $EvidenceCondition
+        )
+        $entry = [ordered]@{ pluginId = $Plugin; target = $TargetName; pathPattern = $Pattern; disposition = $Disposition; rationale = 'self-test'; owner = '@self-test'; reviewBy = $ReviewBy; reviewCondition = 'self-test' }
+        if (-not [string]::IsNullOrWhiteSpace($Confidence)) { $entry.confidence = $Confidence }
+        if (-not [string]::IsNullOrWhiteSpace($EvidenceCondition)) { $entry.evidenceCondition = $EvidenceCondition }
+        return $entry
     }
 
     function ConvertTo-DispositionJson {
@@ -546,6 +704,7 @@ if ($SelfTest) {
 
     $partial = Invoke-Gate -Report (New-Report -Alerts @(New-Alert -Plugin '10038' -Risk '2' -Paths @('/sample/decision', '/sample/decision/other'))) -Dispositions $dispositions
     Assert-SelfTest (-not $partial.Passed) 'an instance outside the disposition path must stay unsuppressed.'
+    Assert-SelfTest ($partial.Severity['Medium'].Detected -eq 2 -and $partial.Severity['Medium'].Suppressed -eq 1 -and $partial.Severity['Medium'].Unsuppressed -eq 1) 'a partial match must count every instance exactly once in the severity rollup.'
 
     $otherRule = Invoke-Gate -Report (New-Report -Alerts @(New-Alert -Plugin '10020' -Risk '2' -Paths @('/sample/decision'))) -Dispositions $dispositions
     Assert-SelfTest (-not $otherRule.Passed) 'a disposition must not cover a different rule.'
@@ -569,6 +728,57 @@ if ($SelfTest) {
     $expiredList = ConvertTo-DispositionList -Json (ConvertTo-DispositionJson @(New-Disposition -ReviewBy '2026-11-27')) -Canary $canary -Today $selfTestToday
     $expired = Invoke-Gate -Report (New-Report -Alerts @(New-Alert -Plugin '10038' -Risk '2' -Paths @('/sample/decision'))) -Dispositions $expiredList
     Assert-SelfTest (-not $expired.Passed -and $expired.Expired.Count -eq 1) 'an expired disposition must suppress nothing.'
+    Assert-SelfTest ((Format-DastGateSummary -Result $expired).Contains('Expired disposition')) 'the summary must distinguish an expired disposition.'
+
+    $conditionalJson = ConvertTo-DispositionJson @(
+        New-Disposition -Plugin '6' -Pattern '^/Account/Login\?returnUrl=.*$' -Confidence 'Low' -EvidenceCondition 'empty'
+    )
+    $conditional = ConvertTo-DispositionList -Json $conditionalJson -Canary $canary -Today $selfTestToday
+    $conditionalAlert = @{
+        pluginid = '6'; alert = "Path Traversal | synthetic`nname"; riskcode = '3'; confidence = 'Low'; count = '1'
+        instances = @(@{ uri = "$origin/Account/Login?returnUrl=private-token"; evidence = '' })
+    }
+    $conditionalResult = Invoke-Gate -Report (New-Report -Alerts @($conditionalAlert)) -Dispositions $conditional
+    Assert-SelfTest $conditionalResult.Passed 'a conditional disposition must suppress an exact low-confidence instance with a present, empty evidence field.'
+    Assert-SelfTest ($conditionalResult.Severity['High'].Detected -eq 1 -and $conditionalResult.Severity['High'].Suppressed -eq 1 -and $conditionalResult.Severity['High'].Unsuppressed -eq 0) 'the conditional fixture must render the required High severity counts.'
+    $conditionalSummary = Format-DastGateSummary -Result $conditionalResult
+    Assert-SelfTest ($conditionalSummary.Contains('Applied reviewed dispositions:') -and $conditionalSummary.Contains('1 instance(s) suppressed')) 'the summary must explain each applied disposition and matched instance count.'
+    Assert-SelfTest ($conditionalSummary.Contains('Path Traversal \| synthetic name')) 'scanner-provided alert names must be single-line and Markdown-escaped.'
+    Assert-SelfTest (-not $conditionalSummary.Contains('private-token') -and -not $conditionalSummary.Contains('returnUrl=.*')) 'the summary must omit raw query values and query match expressions.'
+
+    $changedEvidenceAlert = $conditionalAlert.Clone()
+    $changedEvidenceAlert.instances = @(@{ uri = "$origin/Account/Login?returnUrl=private-token"; evidence = 'new scanner evidence' })
+    Assert-SelfTest (-not (Invoke-Gate -Report (New-Report -Alerts @($changedEvidenceAlert)) -Dispositions $conditional).Passed) 'new evidence must leave a conditionally dispositioned instance unsuppressed.'
+
+    $strongerConfidenceAlert = $conditionalAlert.Clone()
+    $strongerConfidenceAlert.confidence = 'Medium'
+    Assert-SelfTest (-not (Invoke-Gate -Report (New-Report -Alerts @($strongerConfidenceAlert)) -Dispositions $conditional).Passed) 'stronger confidence must leave a low-confidence disposition unmatched.'
+
+    $missingConditionAlert = $conditionalAlert.Clone()
+    $missingConditionAlert.Remove('confidence')
+    $missingConditionAlert.instances = @(@{ uri = "$origin/Account/Login?returnUrl=private-token" })
+    Assert-SelfTest (-not (Invoke-Gate -Report (New-Report -Alerts @($missingConditionAlert)) -Dispositions $conditional).Passed) 'missing scanner fields must not verify required disposition conditions.'
+
+    $exampleInfo = New-Alert -Plugin '10049' -Risk '0' -Paths @('/', '/sample/decision', '/sample/ledger/example')
+    $example = Invoke-Gate -Report (New-Report -Alerts @($conditionalAlert, $exampleInfo)) -Dispositions $conditional
+    Assert-SelfTest ($example.Passed -and $example.Severity['High'].Detected -eq 1 -and $example.Severity['High'].Suppressed -eq 1 -and $example.Severity['Informational'].Detected -eq 4) 'the worked example must contain one suppressed High and four Informational instances, including the scanner check.'
+    $secondHigh = @{
+        pluginid = '6'; alert = 'Path Traversal'; riskcode = '3'; confidence = 'Low'; count = '2'
+        instances = @(
+            @{ uri = "$origin/Account/Login?returnUrl=private-token"; evidence = '' },
+            @{ uri = "$origin/sample/decision"; evidence = '' }
+        )
+    }
+    $secondHighResult = Invoke-Gate -Report (New-Report -Alerts @($secondHigh, $exampleInfo)) -Dispositions $conditional
+    Assert-SelfTest (-not $secondHighResult.Passed -and $secondHighResult.UnsuppressedAtThreshold -eq 1) 'a second unmatched High instance must fail the gate.'
+
+    $noAlerts = Invoke-Gate -Report (@{ site = @(@{ '@name' = $origin; alerts = @() }) } | ConvertTo-Json -Depth 5)
+    $noAlertsSummary = Format-DastGateSummary -Result $noAlerts
+    Assert-SelfTest (-not $noAlerts.Passed -and $noAlertsSummary.Contains('| High | 0 | 0 | 0 |') -and $noAlertsSummary.Contains('Scanner check: **MISSING**')) 'a no-alert report must show all-zero severities and fail the missing scanner prerequisite.'
+
+    $redactedScope = Invoke-Gate -Report (New-Report -Alerts @()) -UrlList @($urls + 'https://user:secret@example.invalid/path?token=private-token')
+    $redactedScopeSummary = Format-DastGateSummary -Result $redactedScope
+    Assert-SelfTest (-not $redactedScopeSummary.Contains('secret') -and -not $redactedScopeSummary.Contains('private-token') -and $redactedScopeSummary.Contains('redacted')) 'scope diagnostics must redact credentials and query values.'
 
     $uncounted = @{ pluginid = '10038'; alert = 'Uncounted'; riskcode = '2'; count = '3'; instances = @(@{ uri = "$origin/sample/decision" }) }
     $hidden = Invoke-Gate -Report (New-Report -Alerts @($uncounted)) -Dispositions $dispositions
@@ -627,8 +837,35 @@ if ($SelfTest) {
     $missingField.Remove('owner')
     Assert-Rejected { ConvertTo-DispositionList -Json (ConvertTo-DispositionJson @($missingField)) -Canary $canary -Today $selfTestToday } "field 'owner'" 'a missing disposition field must be rejected.'
 
+    Assert-Rejected { ConvertTo-DispositionList -Json (ConvertTo-DispositionJson @(New-Disposition -Confidence 'Unknown')) -Canary $canary -Today $selfTestToday } 'confidence must be one of' 'an unknown confidence condition must be rejected.'
+    Assert-Rejected { ConvertTo-DispositionList -Json (ConvertTo-DispositionJson @(New-Disposition -EvidenceCondition 'absent')) -Canary $canary -Today $selfTestToday } "evidenceCondition must be 'empty'" 'an unverifiable evidence condition must be rejected.'
+
     Assert-Rejected { ConvertTo-DispositionList -Json '{"dispositions":{}}' -Canary $canary -Today $selfTestToday } 'array' 'a non-array dispositions value must be rejected.'
     Assert-Rejected { ConvertTo-DispositionList -Json '{"dispositions":[],"extra":1}' -Canary $canary -Today $selfTestToday } 'unknown top-level' 'an unknown top-level field must be rejected.'
+
+    $processTestRoot = Join-Path ([IO.Path]::GetTempPath()) "asibackbone-dast-gate-$([guid]::NewGuid().ToString('N'))"
+    try {
+        $null = New-Item -ItemType Directory -Path $processTestRoot
+        $reportFile = Join-Path $processTestRoot 'report.json'
+        $urlsFile = Join-Path $processTestRoot 'urls.txt'
+        $dispositionsFile = Join-Path $processTestRoot 'dispositions.json'
+        $summaryFile = Join-Path $processTestRoot 'summary.md'
+        Set-Content -LiteralPath $urlsFile -Value $urls
+        Set-Content -LiteralPath $dispositionsFile -Value '{"dispositions":[]}'
+
+        Set-Content -LiteralPath $reportFile -Value (New-Report -Alerts @(New-Alert -Plugin '10021' -Risk '1' -Paths @('/')))
+        & pwsh -NoLogo -NoProfile -NonInteractive -File $PSCommandPath -ReportPath $reportFile -UrlListPath $urlsFile -TargetUrl $origin -Target 'plain-sample' -DispositionsPath $dispositionsFile -SummaryPath $summaryFile *> $null
+        Assert-SelfTest ($LASTEXITCODE -eq 0) 'the process must exit zero for a passing evaluated result.'
+
+        Set-Content -LiteralPath $reportFile -Value (New-Report -Alerts @(New-Alert -Plugin '10038' -Risk '2' -Paths @('/')))
+        & pwsh -NoLogo -NoProfile -NonInteractive -File $PSCommandPath -ReportPath $reportFile -UrlListPath $urlsFile -TargetUrl $origin -Target 'plain-sample' -DispositionsPath $dispositionsFile -SummaryPath $summaryFile *> $null
+        Assert-SelfTest ($LASTEXITCODE -eq 1) 'the process must exit one for a failing evaluated result.'
+    }
+    finally {
+        if (Test-Path -LiteralPath $processTestRoot) {
+            Remove-Item -LiteralPath $processTestRoot -Recurse -Force
+        }
+    }
 
     Write-Host 'DAST alert gate self-test passed.'
     return
