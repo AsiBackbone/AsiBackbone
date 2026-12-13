@@ -873,6 +873,9 @@ if ($SelfTest) {
         }
     }
 
+    # The failing child above is expected and already asserted. Do not leak its native exit code to a workflow step
+    # that invokes this script before running the live scans.
+    $global:LASTEXITCODE = 0
     Write-Host 'DAST alert gate self-test passed.'
     return
 }
