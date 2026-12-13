@@ -82,7 +82,7 @@ Reviewed exceptions live in `.zap/alert-dispositions.json`. Each entry names exa
 
 Two optional fields make scanner-dependent reasoning explicit:
 
-- `confidence` is an exact required value from the alert-level ZAP `confidence` field: `False Positive`, `Low`, `Medium`, `High`, or `Confirmed`.
+- `confidence` uses a reviewed name: `False Positive`, `Low`, `Medium`, `High`, or `Confirmed`. The gate maps the traditional JSON report's alert-level numeric string before comparison: `"0"` = False Positive, `"1"` = Low, `"2"` = Medium, `"3"` = High, and `"4"` = Confirmed. A missing, nonnumeric, or unknown code does not match.
 - `evidenceCondition: "empty"` requires the instance-level ZAP `evidence` field to be present and the empty string. Disposition files never contain response evidence or an evidence regular expression.
 
 Use these fields whenever the reviewed rationale relies on low confidence or absent evidence. A missing required scanner field is insufficient to verify the condition and leaves the instance unsuppressed. A changed confidence value, any new evidence, a missing `evidence` field when emptiness is required, a different rule, target, or path, or an expired review date also leaves it unsuppressed. ZAP's `riskcode` supplies severity, `pluginid` supplies the rule, alert-level `confidence` supplies confidence, `instances[].uri` supplies the scoped path, `instances[].evidence` supplies only the match condition, and `count` bounds the total. If `count` exceeds the listed instances, every unlisted instance is unsuppressed because its conditions cannot be verified.

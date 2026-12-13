@@ -51,7 +51,8 @@ $script:OptionalDispositionFields = @('confidence', 'evidenceCondition')
 $script:DispositionFields = @($script:RequiredDispositionFields + $script:OptionalDispositionFields)
 $script:RiskNames = [ordered]@{ '3' = 'High'; '2' = 'Medium'; '1' = 'Low'; '0' = 'Informational' }
 $script:RiskCodes = @{ 'None' = [int]::MaxValue; 'Low' = 1; 'Medium' = 2; 'High' = 3 }
-$script:ConfidenceValues = @('False Positive', 'Low', 'Medium', 'High', 'Confirmed')
+$script:ConfidenceNames = [ordered]@{ '0' = 'False Positive'; '1' = 'Low'; '2' = 'Medium'; '3' = 'High'; '4' = 'Confirmed' }
+$script:ConfidenceValues = @($script:ConfidenceNames.Values)
 $script:MaxReviewDays = 180
 
 function ConvertTo-MarkdownText {
@@ -436,7 +437,8 @@ function Get-DastGateResult {
 
                     if ($null -ne $disposition.Confidence) {
                         $confidenceProperty = $alert.PSObject.Properties['confidence']
-                        if ($null -eq $confidenceProperty -or [string] $confidenceProperty.Value -cne $disposition.Confidence) {
+                        $confidenceName = if ($null -eq $confidenceProperty) { $null } else { $script:ConfidenceNames[[string] $confidenceProperty.Value] }
+                        if ($null -eq $confidenceName -or $confidenceName -cne $disposition.Confidence) {
                             continue
                         }
                     }
@@ -735,7 +737,7 @@ if ($SelfTest) {
     )
     $conditional = ConvertTo-DispositionList -Json $conditionalJson -Canary $canary -Today $selfTestToday
     $conditionalAlert = @{
-        pluginid = '6'; alert = "Path Traversal | synthetic`nname"; riskcode = '3'; confidence = 'Low'; count = '1'
+        pluginid = '6'; alert = "Path Traversal | synthetic`nname"; riskcode = '3'; confidence = '1'; count = '1'
         instances = @(@{ uri = "$origin/Account/Login?returnUrl=private-token"; evidence = '' })
     }
     $conditionalResult = Invoke-Gate -Report (New-Report -Alerts @($conditionalAlert)) -Dispositions $conditional
@@ -751,8 +753,12 @@ if ($SelfTest) {
     Assert-SelfTest (-not (Invoke-Gate -Report (New-Report -Alerts @($changedEvidenceAlert)) -Dispositions $conditional).Passed) 'new evidence must leave a conditionally dispositioned instance unsuppressed.'
 
     $strongerConfidenceAlert = $conditionalAlert.Clone()
-    $strongerConfidenceAlert.confidence = 'Medium'
+    $strongerConfidenceAlert.confidence = '2'
     Assert-SelfTest (-not (Invoke-Gate -Report (New-Report -Alerts @($strongerConfidenceAlert)) -Dispositions $conditional).Passed) 'stronger confidence must leave a low-confidence disposition unmatched.'
+
+    $unknownConfidenceAlert = $conditionalAlert.Clone()
+    $unknownConfidenceAlert.confidence = '9'
+    Assert-SelfTest (-not (Invoke-Gate -Report (New-Report -Alerts @($unknownConfidenceAlert)) -Dispositions $conditional).Passed) 'an unknown scanner confidence code must not verify a disposition condition.'
 
     $missingConditionAlert = $conditionalAlert.Clone()
     $missingConditionAlert.Remove('confidence')
@@ -763,7 +769,7 @@ if ($SelfTest) {
     $example = Invoke-Gate -Report (New-Report -Alerts @($conditionalAlert, $exampleInfo)) -Dispositions $conditional
     Assert-SelfTest ($example.Passed -and $example.Severity['High'].Detected -eq 1 -and $example.Severity['High'].Suppressed -eq 1 -and $example.Severity['Informational'].Detected -eq 4) 'the worked example must contain one suppressed High and four Informational instances, including the scanner check.'
     $secondHigh = @{
-        pluginid = '6'; alert = 'Path Traversal'; riskcode = '3'; confidence = 'Low'; count = '2'
+        pluginid = '6'; alert = 'Path Traversal'; riskcode = '3'; confidence = '1'; count = '2'
         instances = @(
             @{ uri = "$origin/Account/Login?returnUrl=private-token"; evidence = '' },
             @{ uri = "$origin/sample/decision"; evidence = '' }
