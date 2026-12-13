@@ -40,9 +40,54 @@ The `OWASP ZAP DAST smoke` job:
 
 Low and Informational alerts are reported but do not fail CI. Scanner execution errors, missing reports, invalid plans, non-loopback targets, target startup failures, and cleanup problems also fail the job. Each target writes its own job summary and uploads separate JSON/HTML reports, URL export, and target log for five days.
 
+The summary and exit status come from the same evaluated result. Its first line names the scan target, verdict, configured threshold, and number of unsuppressed instances at or above that threshold. Scope and passive-scanner checks are reported separately, so a missing canary or scope failure cannot resemble a clean scan. The severity table always shows High, Medium, Low, and Informational rows, including zero rows, and counts instances rather than alert types. The following rule table retains alert-type detail and an explicit Unsuppressed column. Only rule 10024 on the designated canary URL is labeled as a scanner-check instance; other occurrences of rule 10024 are ordinary findings, and the scanner check remains in the Informational totals.
+
+For example, a passing synthetic result can render as:
+
+```text
+Target: plain-sample | Gate: passed | Threshold: Medium | Unsuppressed instances at or above threshold: 0
+- Scope guard: passed
+- Scanner check: detected
+
+| Risk | Detected | Suppressed | Unsuppressed |
+| --- | ---: | ---: | ---: |
+| High | 1 | 1 | 0 |
+| Medium | 0 | 0 | 0 |
+| Low | 0 | 0 | 0 |
+| Informational | 4 | 0 | 4 |
+```
+
+The applied-disposition explanation immediately below that severity table identifies the rule, a query-redacted safe scope, matched instance count, reviewed classification and rationale, owner, review date, review trigger, and any scanner-field conditions. The rule table then shows how distinct alert types contributed to the instance totals.
+
+A second High instance outside the reviewed scope changes the same result to a failure:
+
+```text
+Target: plain-sample | Gate: FAILED | Threshold: Medium | Unsuppressed instances at or above threshold: 1
+- Scope guard: passed
+- Scanner check: detected
+
+| Risk | Detected | Suppressed | Unsuppressed |
+| --- | ---: | ---: | ---: |
+| High | 2 | 1 | 1 |
+| Medium | 0 | 0 | 0 |
+| Low | 0 | 0 | 0 |
+| Informational | 4 | 0 | 4 |
+```
+
+These are synthetic interpretation examples, not permanent release counts or security-clearance claims.
+
 ### Dispositions
 
-Reviewed exceptions live in `.zap/alert-dispositions.json`. Each entry names exactly one rule, one target (`plain-sample` or `packaged-template`), one anchored path pattern relative to the ephemeral origin (for example `^/sample/decision$`), a classification (`acceptable-behavior`, `scanner-limitation`, or `out-of-scope`), a rationale, an owner, a `reviewBy` date no more than 180 days ahead (so no disposition is permanent in practice), and a review condition. The gate rejects broad, unanchored, or alternating patterns and any pattern that matches the canary. An entry past its `reviewBy` date suppresses nothing, and an entry that matched nothing is listed in the summary for removal.
+Reviewed exceptions live in `.zap/alert-dispositions.json`. Each entry names exactly one rule, one target (`plain-sample` or `packaged-template`), one anchored path pattern relative to the ephemeral origin (for example `^/sample/decision$`), a classification (`acceptable-behavior`, `scanner-limitation`, or `out-of-scope`), a rationale, an owner, a `reviewBy` date no more than 180 days ahead (so no disposition is permanent in practice), and a review condition. The gate rejects broad, unanchored, or alternating patterns and any pattern that matches the canary. An entry past its `reviewBy` date suppresses nothing, and an entry that matched nothing is listed separately in the summary for removal.
+
+Two optional fields make scanner-dependent reasoning explicit:
+
+- `confidence` uses a reviewed name: `False Positive`, `Low`, `Medium`, `High`, or `Confirmed`. The gate maps the traditional JSON report's alert-level numeric string before comparison: `"0"` = False Positive, `"1"` = Low, `"2"` = Medium, `"3"` = High, and `"4"` = Confirmed. A missing, nonnumeric, or unknown code does not match.
+- `evidenceCondition: "empty"` requires the instance-level ZAP `evidence` field to be present and the empty string. Disposition files never contain response evidence or an evidence regular expression.
+
+Use these fields whenever the reviewed rationale relies on low confidence or absent evidence. A missing required scanner field is insufficient to verify the condition and leaves the instance unsuppressed. A changed confidence value, any new evidence, a missing `evidence` field when emptiness is required, a different rule, target, or path, or an expired review date also leaves it unsuppressed. ZAP's `riskcode` supplies severity, `pluginid` supplies the rule, alert-level `confidence` supplies confidence, `instances[].uri` supplies the scoped path, `instances[].evidence` supplies only the match condition, and `count` bounds the total. If `count` exceeds the listed instances, every unlisted instance is unsuppressed because its conditions cannot be verified.
+
+Summaries do not print evidence, payloads, cookies, credentials, or query values. Scanner-provided names and reviewed prose are HTML/Markdown escaped, out-of-scope URLs omit user information and query values, and query-bearing disposition patterns are described only by their path plus a note that the query is constrained.
 
 Defects are fixed rather than dispositioned. Never widen exclusions, lower the threshold, or add a disposition merely to make CI pass.
 
