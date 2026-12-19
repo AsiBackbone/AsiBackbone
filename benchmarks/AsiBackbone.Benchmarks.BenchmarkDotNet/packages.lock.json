@@ -125,8 +125,8 @@
       "asibackbone.aspnetcore": {
         "type": "Project",
         "dependencies": {
-          "AsiBackbone.Core": "[7.5.8, )",
-          "AsiBackbone.DependencyInjection": "[7.5.8, )"
+          "AsiBackbone.Core": "[7.5.9, )",
+          "AsiBackbone.DependencyInjection": "[7.5.9, )"
         }
       },
       "asibackbone.core": {
