@@ -30,7 +30,7 @@ The measurable rules for deprecation windows, major-release spacing, advance ann
 
 `7.x` is the stable package line maintained on `main`. [Releases & Compatibility](../releases/index.md) lists the current stable release.
 
-The `7.5.8` release preserves the package IDs, `net10.0` target, public APIs, durable contracts, canonical wire values, documented defaults, shipped runtime dependency declarations, and runtime decision behavior. It services test and sample-hosting dependencies, documentation tooling, and runner hardening.
+The `7.5.9` release preserves the package IDs, `net10.0` target, public APIs, durable contracts, canonical wire values, documented defaults, and runtime decision behavior. It improves DAST validation, services shipped EF Core and logging dependencies within .NET 10, and updates optional sample and repository tooling.
 
 Managed assemblies retain binary identity `7.0.0.0` throughout the compatible `7.x` line.
 

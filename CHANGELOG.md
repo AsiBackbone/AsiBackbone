@@ -33,6 +33,37 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
   other changes. Obsolete-member tests and every `ASIB901`–`ASIB903` suppression are removed; replacement,
   pre-6.0 verification, and `TimeProvider` drain-clock coverage is kept.
 
+## [7.5.9] - 2026-12-19
+
+`7.5.9` is a backward-compatible security-validation, dependency, test-tooling, and workflow maintenance patch for
+the stable `7.x` package family. It improves ZAP DAST result interpretation and fail-closed disposition matching,
+services shipped EF Core and logging dependencies within .NET 10, and updates optional sample and repository tooling.
+
+### Changed
+
+- Improved ZAP DAST job summaries with instance-based severity totals, a verdict derived from the same result as the
+  process exit status, separately reported scope and scanner checks, and safe explanations for applied, unused, and
+  expired dispositions (#1008). Optional confidence and empty-evidence conditions now fail closed when scanner fields
+  are missing or change, and summaries redact query values, credentials, payloads, cookies, and response evidence.
+- Updated the shipped Entity Framework Core dependency family from 10.0.15 to 10.0.16 and
+  `Microsoft.Extensions.Logging.Abstractions` from 10.0.15 to 10.0.16 (#1009). These patch updates remain within the
+  supported .NET 10 dependency line.
+- Updated repository test and quality tooling: `Microsoft.NET.Test.Sdk` from 18.12.0 to 18.13.0 (#1010),
+  `dotnet-reportgenerator-globaltool` from 5.6.2 to 5.6.3 (#1011), and `dotnet-stryker` from 5.1.0 to 5.2.0 (#1012).
+- Updated MessagePack from 3.1.12 to 4.1.1 in the optional Aspire sample only (#1013). No shipped
+  `AsiBackbone.*` package declares MessagePack as a dependency.
+- Updated pinned CodeQL Action revisions from 4.39.5 through 4.39.7 in CI, Scorecard, and dependency-scanning
+  workflows (#1014 and release preparation). Version 4.39.7 addresses the upstream token-exposure advisory; no
+  workflow permissions or analysis scope were broadened.
+
+### Compatibility
+
+- No stable public signature, durable schema, canonical wire value, package ID, namespace, target framework,
+  documented default, runtime decision behavior, or binary assembly identity changes in this patch.
+- Shipped EF Core and logging dependency declarations advance by patch within .NET 10. Package IDs, the `net10.0`
+  target, and `AssemblyVersion` `7.0.0.0` remain unchanged. Package and file versions advance to `7.5.9` and
+  `7.5.9.0`.
+
 ## [7.5.8] - 2026-12-12
 
 `7.5.8` is a backward-compatible development-dependency, documentation-tooling, sample-hosting, and workflow

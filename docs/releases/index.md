@@ -14,11 +14,14 @@ The next major version is under development on the `release/8.0.0` branch. It wi
 
 ## Current release
 
-Stable package family: `7.x`. Current release: `7.5.8`.
+Stable package family: `7.x`. Current release: `7.5.9`.
 
 For why each major version since `1.x` was necessary, which contracts it broke, and what upgrading costs, start with
 [Major Version History and Upgrade Cost](../articles/major-version-history.md).
 
+- [7.5.9 Release Notes](../articles/release-notes-759.md)
+- [7.5.9 Release Readiness Record](../articles/release-readiness-759.md)
+- [7.5.9 Consumer Verification Guide](../articles/consumer-verification-759.md)
 - [7.5.8 Release Notes](../articles/release-notes-758.md)
 - [7.5.8 Release Readiness Record](../articles/release-readiness-758.md)
 - [7.5.8 Consumer Verification Guide](../articles/consumer-verification-758.md)
