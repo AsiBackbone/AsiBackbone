@@ -226,6 +226,49 @@ $assetRecords.Add([ordered]@{
     purpose = 'release-notes'
 })
 
+$claimsPath = Join-Path $resolvedOutputDirectory 'release-claims.json'
+$claims = [ordered]@{
+    sourceCommit = $SourceCommit
+    releaseTag = $TagName
+    claims = @(
+        [ordered]@{
+            claim = 'Changing the amount invalidates a form-bound grant'
+            configuration = 'Signed grant with default form binding'
+            evidence = 'tests/AsiBackbone.AspNetCore.Tests/CapabilityGrants/SignedCapabilityGrantEndpointValidatorTests.cs'
+            test = 'ChangedAmountInvalidatesGrant'
+        }
+        [ordered]@{
+            claim = 'A later approval preserves the initial receipt'
+            configuration = 'Mutable host metadata and separate retry event'
+            evidence = 'tests/AsiBackbone.Core.Tests/Audit/DecisionReceiptMutationTests.cs'
+            test = 'LaterApprovalPreservesOriginalReceipt'
+        }
+        [ordered]@{
+            claim = 'Denial codes distinguish missing and expired approval'
+            configuration = 'Outcome and reason code projection'
+            evidence = 'tests/AsiBackbone.Core.Tests/Audit/DecisionReceiptMutationTests.cs'
+            test = 'MinimalEvidenceDistinguishesMissingAndExpiredApproval'
+        }
+        [ordered]@{
+            claim = 'Retry survives drain replacement'
+            configuration = 'Shared in-memory store, two retryable failures, no-op recovery'
+            evidence = 'tests/AsiBackbone.Core.Tests/Outbox/GovernanceOutboxDrainSmokeTests.cs'
+            test = 'RetryAcrossWorkerRestarts'
+        }
+    )
+}
+foreach ($claim in $claims.claims) {
+    $claim.reviewStatus = 'pending'
+    $claim.testResult = 'unverified'
+}
+$claims | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $claimsPath -Encoding utf8 -NoNewline
+$assetRecords.Add([ordered]@{
+    fileName = 'release-claims.json'
+    sha256 = Get-Sha256Hex -Path $claimsPath
+    mediaType = 'application/json'
+    purpose = 'release-claims'
+})
+
 $signerWorkflowRef = "refs/tags/$TagName"
 $signerIdentity = "https://github.com/$Repository/$($SignerWorkflowPath)@$signerWorkflowRef"
 $verificationCommand = (

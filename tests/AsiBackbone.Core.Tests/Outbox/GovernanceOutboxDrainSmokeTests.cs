@@ -11,6 +11,43 @@ namespace AsiBackbone.Core.Tests.Outbox;
 /// </summary>
 public sealed class GovernanceOutboxDrainSmokeTests
 {
+    /// <summary>Exercise worker replacement at every boundary across two retries.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task RetryAcrossWorkerRestarts(bool restartFirst, bool restartSecond)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var store = new InMemoryGovernanceOutboxStore();
+        var entry = await store.EnqueueAsync(CreateEnvelope(), token);
+        var now = DateTimeOffset.UnixEpoch;
+        var sink = new ResultEmitter(() => GovernanceEmissionResult.RetryableFailure(
+            GovernanceEmissionError.Create("provider.busy", "Busy", isRetryable: true, providerName: "test-sink"),
+            now.AddMinutes(1)));
+        var worker = new GovernanceOutboxDrain(store, sink);
+        foreach (var restart in new[] { restartFirst, restartSecond })
+        {
+            var failed = Assert.Single(await worker.DrainAsync(utcNow: now, cancellationToken: token));
+            Assert.Equal(entry.OutboxEntryId, failed.OutboxEntryId);
+            Assert.Equal(GovernanceEmissionStatus.RetryableFailure, failed.Status);
+            if (restart)
+            {
+                worker = new GovernanceOutboxDrain(store, sink);
+            }
+
+            now = now.AddMinutes(1);
+            Assert.Empty(await worker.DrainAsync(utcNow: now.AddTicks(-1), cancellationToken: token));
+        }
+
+        var recovery = new GovernanceOutboxDrain(store, NoOpGovernanceEmitter.Instance);
+        var delivered = Assert.Single(await recovery.DrainAsync(utcNow: now, cancellationToken: token));
+        Assert.Equal(entry.OutboxEntryId, delivered.OutboxEntryId);
+        Assert.True(delivered.IsDelivered);
+        Assert.Empty(await recovery.DrainAsync(utcNow: now.AddMinutes(1), cancellationToken: token));
+    }
+
     /// <summary>
     /// Smoke test for the no-op governance emitter that returns a delivered result without an external provider.
     /// </summary>
@@ -149,9 +186,11 @@ public sealed class GovernanceOutboxDrainSmokeTests
             });
     }
 
-    private sealed class ResultEmitter(GovernanceEmissionResult result) : IGovernanceEmitter
+    private sealed class ResultEmitter(Func<GovernanceEmissionResult> createResult) : IGovernanceEmitter
     {
-        private readonly GovernanceEmissionResult result = result;
+        public ResultEmitter(GovernanceEmissionResult result) : this(() => result)
+        {
+        }
 
         public ValueTask<GovernanceEmissionResult> EmitAsync(
             GovernanceEmissionEnvelope envelope,
@@ -160,7 +199,7 @@ public sealed class GovernanceOutboxDrainSmokeTests
             ArgumentNullException.ThrowIfNull(envelope);
             cancellationToken.ThrowIfCancellationRequested();
 
-            return ValueTask.FromResult(result);
+            return ValueTask.FromResult(createResult());
         }
     }
 }

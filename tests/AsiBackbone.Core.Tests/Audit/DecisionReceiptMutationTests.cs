@@ -11,6 +11,49 @@ namespace AsiBackbone.Core.Tests.Audit;
 /// </summary>
 public sealed class DecisionReceiptMutationTests
 {
+    /// <summary>Compare the same initial history with and without a later approval.</summary>
+    [Fact]
+    public void LaterApprovalPreservesOriginalReceipt()
+    {
+        var actor = GovernanceActorContext.Human("operator");
+        var time = DateTimeOffset.UnixEpoch;
+        DecisionReceipt Start(Dictionary<string, string> fields) => DecisionReceipt.FromDecision(
+            actor, "payment.submit", GovernanceDecision.RequireAcknowledgment("approval.required", "Review"),
+            eventId: "initial", occurredUtc: time, metadata: fields);
+
+        Dictionary<string, string> history = new(StringComparer.Ordinal) { ["approval"] = "pending" };
+        var baseline = Start(new Dictionary<string, string>(history, StringComparer.Ordinal));
+        var original = Start(history);
+        history["approval"] = "approved";
+        var later = DecisionReceipt.FromDecision(actor, "payment.submit", GovernanceDecision.Allow(),
+            eventId: "retry", occurredUtc: time.AddMinutes(1), metadata: history);
+
+        Assert.Equal("approved", later.Metadata["approval"]);
+        Assert.Equal(nameof(GovernanceDecisionOutcome.Allowed), later.Outcome);
+        Assert.Equal(baseline.Outcome, original.Outcome);
+        Assert.Equal(baseline.ReasonCodes, original.ReasonCodes);
+        Assert.Equal(baseline.OccurredUtc, original.OccurredUtc);
+        Assert.Equal("pending", original.Metadata["approval"]);
+    }
+
+    /// <summary>Retain only the outcome and reason code for the reviewer.</summary>
+    [Fact]
+    public void MinimalEvidenceDistinguishesMissingAndExpiredApproval()
+    {
+        static (string Outcome, string Code) Project(string code)
+        {
+            var receipt = DecisionReceipt.FromDecision(GovernanceActorContext.Human("operator"),
+                "payment.submit", GovernanceDecision.Deny(code, "Approval unavailable"));
+            return (receipt.Outcome, Assert.Single(receipt.ReasonCodes));
+        }
+
+        var (missingOutcome, missingCode) = Project("approval.missing");
+        var (expiredOutcome, expiredCode) = Project("approval.expired");
+        Assert.Equal(missingOutcome, expiredOutcome);
+        Assert.Equal("approval.missing", missingCode);
+        Assert.Equal("approval.expired", expiredCode);
+    }
+
     /// <summary>
     /// Tests that the <see cref="DecisionReceipt.FromDecision"/> method correctly copies decision trace and policy metadata, and ensures that the metadata dictionary is not aliased (i.e., changes to the original dictionary after creation do not affect the residue's metadata).
     /// </summary>

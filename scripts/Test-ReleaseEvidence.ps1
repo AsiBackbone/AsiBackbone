@@ -89,6 +89,7 @@ try {
         $bundleFileName,
         'sbom-manifest.json',
         'asibackbone-9.8.7-release-notes.md',
+        'release-claims.json',
         'release-evidence-manifest.json'
     )
 
@@ -101,7 +102,22 @@ try {
 
     $evidenceManifest = Get-Content -LiteralPath (Join-Path $outputDirectory 'release-evidence-manifest.json') -Raw | ConvertFrom-Json
 
-    if ($evidenceManifest.releaseTag -ne 'v9.8.7' -or $evidenceManifest.assets.Count -ne 5) {
+    $claimsPath = Join-Path $outputDirectory 'release-claims.json'
+    $record = Get-Content -LiteralPath $claimsPath -Raw | ConvertFrom-Json
+    $asset = @($evidenceManifest.assets | Where-Object { $_.purpose -eq 'release-claims' })
+    if ($asset.Count -ne 1 -or $asset[0].sha256 -ne (Get-FileHash $claimsPath).Hash -or
+        $record.sourceCommit -ne ('b' * 40) -or $record.releaseTag -ne 'v9.8.7' -or $record.claims.Count -ne 4) {
+        throw 'Invalid release claim inventory or digest.'
+    }
+    foreach ($claim in $record.claims) {
+        $file = Join-Path $PSScriptRoot "../$($claim.evidence)"
+        if (-not $claim.claim -or -not $claim.configuration -or $claim.reviewStatus -ne 'pending' -or
+            $claim.testResult -ne 'unverified' -or -not $claim.test -or
+            -not (Select-String -LiteralPath $file -SimpleMatch -Pattern " $($claim.test)(" -Quiet)) {
+            throw "Invalid claim or missing test: $($claim.test)"
+        }
+    }
+    if ($evidenceManifest.releaseTag -ne 'v9.8.7' -or $evidenceManifest.assets.Count -ne 6) {
         throw 'Generated release evidence manifest did not preserve the expected release identity and asset inventory.'
     }
 

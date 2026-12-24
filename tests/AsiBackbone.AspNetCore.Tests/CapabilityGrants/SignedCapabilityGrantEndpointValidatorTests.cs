@@ -258,6 +258,19 @@ public sealed class SignedCapabilityGrantEndpointValidatorTests
             });
     }
 
+    /// <summary>Only the payment amount differs from the signed form.</summary>
+    [Fact]
+    public async Task ChangedAmountInvalidatesGrant()
+    {
+        await AssertDeniedAsync(
+            SignedCapabilityGrantReasonCodes.ResourceMismatch,
+            fields: new Dictionary<string, StringValues>(StringComparer.Ordinal)
+            {
+                ["orderId"] = "order-42",
+                ["amount"] = "101.00"
+            });
+    }
+
     /// <summary>
     /// Verifies an expired grant is denied.
     /// </summary>
