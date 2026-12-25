@@ -286,8 +286,7 @@
         "dependencies": {
           "AsiBackbone.Core": "[7.5.9, )",
           "AsiBackbone.DependencyInjection": "[7.5.9, )",
-          "Microsoft.Extensions.DependencyInjection": "[10.0.16, )",
-          "Microsoft.Extensions.Options": "[10.0.16, )"
+          "Microsoft.Extensions.DependencyInjection": "[10.0.16, )"
         }
       },
       "Microsoft.Extensions.DependencyInjection": {
