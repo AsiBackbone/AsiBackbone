@@ -272,7 +272,7 @@
       "asibackbone.dependencyinjection": {
         "type": "Project",
         "dependencies": {
-          "Microsoft.Extensions.DependencyInjection": "[10.0.15, )"
+          "Microsoft.Extensions.DependencyInjection": "[10.0.16, )"
         }
       },
       "asibackbone.samples.ncatauditcompletionadapter": {
@@ -286,16 +286,16 @@
         "dependencies": {
           "AsiBackbone.Core": "[7.5.9, )",
           "AsiBackbone.DependencyInjection": "[7.5.9, )",
-          "Microsoft.Extensions.DependencyInjection": "[10.0.15, )"
+          "Microsoft.Extensions.DependencyInjection": "[10.0.16, )"
         }
       },
       "Microsoft.Extensions.DependencyInjection": {
         "type": "CentralTransitive",
-        "requested": "[10.0.15, )",
-        "resolved": "10.0.15",
-        "contentHash": "7DUIgHeJpBs1RG0hYwWDOImXP03+uPrV5KtyUPxrZsiWadlg95aYijNKCZ2j2UmufQAmN6XEQfx4B/J6TuE7lg==",
+        "requested": "[10.0.16, )",
+        "resolved": "10.0.16",
+        "contentHash": "lsWeN69Zagl5ohY+2dPJ+QgdAuDGwqPpYQmGgVKZ+o+FHrIB7YaUc9TpmnH+2HFJwtt0sZBTxPRRVr+z4HTbhQ==",
         "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.15"
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.16"
         }
       },
       "Microsoft.Extensions.Logging.Abstractions": {
