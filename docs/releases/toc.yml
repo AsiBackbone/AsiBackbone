@@ -15,6 +15,12 @@
 
 - name: Current Release
   items:
+    - name: 7.5.10 Release Notes
+      href: ../articles/release-notes-7510.md
+    - name: 7.5.10 Release Readiness Record
+      href: ../articles/release-readiness-7510.md
+    - name: 7.5.10 Consumer Verification Guide
+      href: ../articles/consumer-verification-7510.md
     - name: 7.5.9 Release Notes
       href: ../articles/release-notes-759.md
     - name: 7.5.9 Release Readiness Record

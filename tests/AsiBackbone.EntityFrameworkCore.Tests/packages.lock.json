@@ -87,9 +87,9 @@
       },
       "System.Security.Cryptography.Pkcs": {
         "type": "Direct",
-        "requested": "[10.0.15, )",
-        "resolved": "10.0.15",
-        "contentHash": "4jEv/lXDuQkh60lPU3hlwASErXdv1ZMKmsxVuBfZWiVKT5Q2QGo58kTa6rN519+PU+m4Hsj1m3yT8fN+Xw0XZw=="
+        "requested": "[10.0.16, )",
+        "resolved": "10.0.16",
+        "contentHash": "gRnExUQuTqqhqKjmluyrH+oALicoAA+2wXWgT4zEIwOdLkNdcZwnUh4nEjyNh1HjhFEQLDwA2fCibQaNbMPKag=="
       },
       "xunit.runner.visualstudio": {
         "type": "Direct",
@@ -588,20 +588,20 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
-          "Microsoft.Extensions.Options": "[10.0.15, )"
+          "Microsoft.Extensions.Options": "[10.0.16, )"
         }
       },
       "asibackbone.dependencyinjection": {
         "type": "Project",
         "dependencies": {
-          "Microsoft.Extensions.DependencyInjection": "[10.0.15, )"
+          "Microsoft.Extensions.DependencyInjection": "[10.0.16, )"
         }
       },
       "asibackbone.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
-          "AsiBackbone.Core": "[7.5.9, )",
-          "AsiBackbone.DependencyInjection": "[7.5.9, )",
+          "AsiBackbone.Core": "[7.5.10, )",
+          "AsiBackbone.DependencyInjection": "[7.5.10, )",
           "Microsoft.EntityFrameworkCore": "[10.0.16, )",
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.16, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )"
@@ -633,7 +633,7 @@
       },
       "Microsoft.Extensions.DependencyInjection": {
         "type": "CentralTransitive",
-        "requested": "[10.0.15, )",
+        "requested": "[10.0.16, )",
         "resolved": "10.0.16",
         "contentHash": "lsWeN69Zagl5ohY+2dPJ+QgdAuDGwqPpYQmGgVKZ+o+FHrIB7YaUc9TpmnH+2HFJwtt0sZBTxPRRVr+z4HTbhQ==",
         "dependencies": {
@@ -651,7 +651,7 @@
       },
       "Microsoft.Extensions.Options": {
         "type": "CentralTransitive",
-        "requested": "[10.0.15, )",
+        "requested": "[10.0.16, )",
         "resolved": "10.0.16",
         "contentHash": "PIYQLRwj8UAXFl+Lzzt5XxqEsUvVoNcreVg4n42k9bcSdsxISgg/9uER+2d0vRvDc/fHVes4BOjP3NUT4KDWdg==",
         "dependencies": {

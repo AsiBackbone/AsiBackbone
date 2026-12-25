@@ -11,11 +11,9 @@ General architectural education belongs in [AsiBackbone Learning](https://asibac
 
 ## Current stable package posture
 
-Stable `7.x` package family. The current release is `7.5.9`.
+Stable `7.x` package family. The current release is `7.5.10`.
 
-`7.5.9` improves DAST validation, services shipped EF Core and logging
-dependencies within .NET 10, and updates optional sample and repository
-tooling without changing public APIs, durable contracts, or runtime decision
+`7.5.10` updates Microsoft.Extensions.Options and Microsoft.Extensions.DependencyInjection to 10.0.16 and refreshes Aspire sample dependencies and CI workflows without changing public APIs, durable contracts, or runtime decision
 behavior.
 
 Managed assemblies retain binary identity `7.0.0.0` throughout the compatible `7.x` line.
@@ -36,7 +34,7 @@ packages remain design-only, strategy-only, sample-only, host-owned, or
 future-provider work unless a later stable release explicitly ships them.
 
 The release process includes explicit [Release Cadence and Readiness](release-cadence-and-readiness.md) guidance for patch, minor, and major release selection, package metadata, Source Link, SBOM/provenance, documentation links, and future package identity or namespace changes.
-The current verification evidence is the [7.5.9 Consumer Verification Guide](consumer-verification-759.md).
+The current verification evidence is the [7.5.10 Consumer Verification Guide](consumer-verification-7510.md).
 Consumers moving from the previous stable line must also follow the [Upgrade from 6.x to 7.0](upgrade-600-to-700.md) guide.
 
 ## Search and navigation
@@ -150,6 +148,9 @@ These pages cover production hardening, durable audit/outbox behavior, observabi
 
 Start with the current release and compatibility rules. Older release notes, consumer-verification guides, and upgrade records are preserved under [Releases & Compatibility](../releases/index.md) so they remain easy to find without dominating the implementation navigation.
 
+* [7.5.10 Release Notes](release-notes-7510.md)
+* [7.5.10 Release Readiness Record](release-readiness-7510.md)
+* [7.5.10 Consumer Verification Guide](consumer-verification-7510.md)
 * [7.5.9 Release Notes](release-notes-759.md)
 * [7.5.9 Release Readiness Record](release-readiness-759.md)
 * [7.5.9 Consumer Verification Guide](consumer-verification-759.md)
