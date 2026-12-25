@@ -32,6 +32,17 @@ updates:
       - dependency-name: "System.Security.Cryptography.Pkcs"
         update-types:
           - "version-update:semver-major"
+      # The shipped analyzer must not reference a newer Roslyn than the .NET 10
+      # SDK compiler, or consumers' builds skip it with only warning CS9057.
+      # Raise these by hand when the supported SDK compiler advances.
+      - dependency-name: "Microsoft.CodeAnalysis.Analyzers"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+      - dependency-name: "Microsoft.CodeAnalysis.CSharp"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
     groups:
       microsoft-entity-framework-core:
         patterns:
