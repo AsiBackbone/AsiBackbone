@@ -1,9 +1,9 @@
 {
   "title": "AsiBackbone",
-  "version": "7.5.9",
-  "publication_date": "2026-12-19",
+  "version": "7.5.10",
+  "publication_date": "2026-12-25",
   "upload_type": "software",
-  "description": "AsiBackbone 7.5.9 is a backward-compatible security-validation, dependency, test-tooling, and workflow maintenance patch for the Accountable Systems Infrastructure package family for .NET. It improves ZAP DAST reporting and fail-closed disposition matching, services shipped EF Core and logging dependencies within .NET 10, updates optional sample and repository tooling, refreshes CodeQL workflow pins, and preserves public APIs, durable schemas, canonical wire values, package IDs, the net10.0 target, and AssemblyVersion 7.0.0.0.",
+  "description": "AsiBackbone 7.5.10 updates Microsoft.Extensions.Options and Microsoft.Extensions.DependencyInjection to 10.0.16 and refreshes Aspire sample dependencies and CI workflows. Public APIs, durable contracts and assembly identity remain unchanged.",
   "creators": [
     {
       "name": "Cavell, Christopher D.",

@@ -6,6 +6,8 @@
 
 - name: Current Release Evidence
   items:
+    - name: 7.5.10 Release Readiness Record
+      href: ../articles/release-readiness-7510.md
     - name: 7.5.9 Release Readiness Record
       href: ../articles/release-readiness-759.md
     - name: 7.5.8 Release Readiness Record

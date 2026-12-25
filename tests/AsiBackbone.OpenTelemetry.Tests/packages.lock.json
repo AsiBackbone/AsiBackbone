@@ -264,8 +264,8 @@
       "asibackbone.opentelemetry": {
         "type": "Project",
         "dependencies": {
-          "AsiBackbone.Core": "[7.5.9, )",
-          "AsiBackbone.DependencyInjection": "[7.5.9, )"
+          "AsiBackbone.Core": "[7.5.10, )",
+          "AsiBackbone.DependencyInjection": "[7.5.10, )"
         }
       },
       "Microsoft.Extensions.DependencyInjection": {
