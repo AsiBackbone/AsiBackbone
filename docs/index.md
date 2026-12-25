@@ -119,11 +119,9 @@ The DocFX header search is available for package names, API concepts, and articl
 
 ## Current stable package family
 
-Stable `7.x` package family. The current release is `7.5.9`.
+Stable `7.x` package family. The current release is `7.5.10`.
 
-`7.5.9` improves DAST validation, services shipped EF Core and logging
-dependencies within .NET 10, and updates optional sample and repository
-tooling without changing public APIs, durable contracts, or runtime decision
+`7.5.10` updates Microsoft.Extensions.Options and Microsoft.Extensions.DependencyInjection to 10.0.16 and refreshes Aspire sample dependencies and CI workflows without changing public APIs, durable contracts, or runtime decision
 behavior.
 
 Managed assemblies retain binary identity `7.0.0.0` throughout the compatible `7.x` line.
@@ -198,6 +196,8 @@ Package-specific READMEs and release notes define which surfaces are stable, opt
 
 ### Releases and compatibility
 
+* [7.5.10 Release Notes](articles/release-notes-7510.md)
+* [7.5.10 Consumer Verification Guide](articles/consumer-verification-7510.md)
 * [7.5.9 Release Notes](articles/release-notes-759.md)
 * [7.5.9 Consumer Verification Guide](articles/consumer-verification-759.md)
 * [7.5.8 Release Notes](articles/release-notes-758.md)

@@ -6,6 +6,18 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [7.5.10] - 2026-12-25
+
+- Microsoft.Extensions.Options and Microsoft.Extensions.DependencyInjection
+  advance from 10.0.15 to 10.0.16. Review direct pins in consuming projects.
+- The optional Aspire sample uses YamlDotNet 18.1.2 for GHSA-r5w3-c3gf-w53h
+  and Aspire.Hosting.AppHost and Aspire.Hosting.Dotnet 17.0.2.
+- Entity Framework Core tests use System.Security.Cryptography.Pkcs 10.0.16.
+  CI action pins were refreshed and Dependabot skips Roslyn feature updates.
+- Public APIs, durable schemas, runtime decision behavior and the net10.0
+  target remain unchanged. File version advances to 7.5.10.0 while assembly
+  identity remains 7.0.0.0.
+
 ## [7.5.9] - 2026-12-19
 
 `7.5.9` is a backward-compatible security-validation, dependency, test-tooling, and workflow maintenance patch for
