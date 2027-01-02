@@ -103,7 +103,14 @@ The smoke scripts pack local package artifacts, create temporary external consum
 
 Package versions are managed centrally in `Directory.Packages.props`, and every project commits a `packages.lock.json`. Central transitive pinning is deliberately disabled for this package family; the [Central Transitive Pinning Decision Record](docs/articles/central-transitive-pinning-decision.md) explains why. When you change dependencies:
 
-- Add or change versions in `Directory.Packages.props`, never in project files, then run `dotnet restore AsiBackbone.slnx --force-evaluate` and commit every changed lock file with the change. `samples/DocumentationExamples` is outside the solution, so also run `dotnet restore samples/DocumentationExamples --force-evaluate`. The Aspire AppHost sample keeps one lock file per platform; follow its README.
+- Add or change versions in `Directory.Packages.props`, never in project files. Run both restores because the documentation examples project is outside the solution.
+
+  ```powershell
+  dotnet restore AsiBackbone.slnx --force-evaluate
+  dotnet restore samples/DocumentationExamples --force-evaluate
+  ```
+
+  Follow the Aspire AppHost sample README for its platform-specific lock files. Commit all changed lock files with the dependency update.
 - Add a `PackageVersion` only for a package that some project references directly. A `PackageVersion` for a package no project references does nothing while pinning is disabled.
 - To lift a vulnerable or outdated transitive package in a test, sample, benchmark, or tool, add an explicit `PackageReference` in the affected project only.
 - A shipped package's declared dependencies are a consumer-facing contract. Adding, removing, or promoting a dependency of a project under `src` must update that package's reviewed dependencies in `scripts/Validate-NuGetPackageMetadata.ps1` and be described in the changelog's compatibility notes. Prefer raising an existing direct dependency over adding a new one to fix a transitive package.
