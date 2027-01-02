@@ -11,7 +11,7 @@ after publication; this guide alone is not evidence of publication.
 - Package and file versions are `7.5.11` and `7.5.11.0`.
 - Public APIs, durable schemas, canonical wire values, documented defaults,
   and runtime decision logic are unchanged from `7.5.10`.
-- Package dependency minimums are unchanged from `7.5.10`.
+- Third-party dependency minimums for the libraries are unchanged from `7.5.10`.
 - The packed `AsiBackbone.Analyzers` assembly references
   Microsoft.CodeAnalysis 5.9.0.0, matching the compiler in the supported .NET
   10 SDK.
@@ -77,8 +77,10 @@ Consumers moving from `6.x` must first complete the
 
 ## Interpret maintenance scope correctly
 
-No shipped package source or dependency changes in this patch. The documentation,
-SDK pin, Aspire sample, smoke-test and tooling updates affect the repository only.
+The Web API template now references version `7.5.11` of AsiBackbone.AspNetCore,
+AsiBackbone.Core, AsiBackbone.Storage.InMemory and AsiBackbone.Analyzers.
+Its lock file reflects those versions. The SDK, Aspire sample, smoke-test and
+tooling updates do not add dependencies to consumer applications.
 
 See also:
 

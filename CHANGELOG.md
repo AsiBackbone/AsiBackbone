@@ -16,9 +16,11 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
   consumer smoke tests use Microsoft.AspNetCore.TestHost 10.0.16 (#1029).
 - The optional Aspire sample uses MessagePack 4.1.2 (#1029), and coverage
   reporting uses dotnet-reportgenerator-globaltool 5.6.4 (#1028).
-- Package source, dependency declarations, public APIs, durable schemas,
-  runtime decision behavior and the net10.0 target remain unchanged. File
-  version advances to 7.5.11.0 while assembly identity remains 7.0.0.0.
+- The Web API template now references AsiBackbone 7.5.11 and includes
+  the corresponding lock file. Library source, third-party dependency
+  minimums, public APIs, durable schemas, runtime decision behavior and
+  the net10.0 target remain unchanged. File version advances to 7.5.11.0
+  while assembly identity remains 7.0.0.0.
 
 ## [7.5.10] - 2026-12-25
 

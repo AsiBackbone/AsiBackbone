@@ -4,7 +4,7 @@ Release date: 2027-01-01
 
 This maintenance patch compiles documentation C# examples in CI, corrects two examples that did not build, and refreshes the .NET SDK pin and optional sample and repository tooling.
 
-This record is a pre-tag checklist. Do not create `v7.5.11` or publish packages
+This record tracks checks before tagging, during publication and after release. Do not create `v7.5.11` or publish packages
 until the release-preparation pull request is merged to protected `main` and
 the required hosted checks pass on the release candidate. Check each item only
 when its evidence exists.
@@ -36,9 +36,11 @@ when its evidence exists.
   consumer smoke tests use Microsoft.AspNetCore.TestHost 10.0.16 (#1029).
 - The optional Aspire sample uses MessagePack 4.1.2 (#1029), and coverage
   reporting uses dotnet-reportgenerator-globaltool 5.6.4 (#1028).
-- Package source, dependency declarations, public APIs, durable schemas,
-  runtime decision behavior and the net10.0 target remain unchanged. File
-  version advances to 7.5.11.0 while assembly identity remains 7.0.0.0.
+- The Web API template now references AsiBackbone 7.5.11 and includes
+  the corresponding lock file. Library source, third-party dependency
+  minimums, public APIs, durable schemas, runtime decision behavior and
+  the net10.0 target remain unchanged. File version advances to 7.5.11.0
+  while assembly identity remains 7.0.0.0.
 
 ## Local release-candidate validation
 
@@ -64,11 +66,14 @@ when its evidence exists.
 - [ ] The non-publishing package workflow produces the expected packages,
   SBOMs, hash manifest, and package and SBOM provenance attestations for
   maintainer review.
+- [ ] The tag will be created from the validated commit already merged to
+  protected `main`, after CI on that merge commit has completed.
+
+## Tag workflow checks before publication
+
 - [ ] The protected `v7.5.11` tag workflow passes the locked template restore
   and build against the exact tag-built packages before attestation or
   publication.
-- [ ] The tag will be created from the validated commit already merged to
-  protected `main`, after CI on that merge commit has completed.
 
 ## Post-publish evidence
 
