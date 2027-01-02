@@ -1,7 +1,7 @@
 {
   "publication": {
     "state": "released",
-    "latestPublishedVersion": "7.5.10"
+    "latestPublishedVersion": "7.5.11"
   },
   "excludedPaths": [
     "docs/articles/release-notes-*.md",

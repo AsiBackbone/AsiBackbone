@@ -1,9 +1,9 @@
 {
   "title": "AsiBackbone",
-  "version": "7.5.10",
-  "publication_date": "2026-12-25",
+  "version": "7.5.11",
+  "publication_date": "2027-01-02",
   "upload_type": "software",
-  "description": "AsiBackbone 7.5.10 updates Microsoft.Extensions.Options and Microsoft.Extensions.DependencyInjection to 10.0.16 and refreshes Aspire sample dependencies and CI workflows. Public APIs, durable contracts and assembly identity remain unchanged.",
+  "description": "AsiBackbone 7.5.11 compiles documentation C# examples in CI, corrects two examples that did not build, and refreshes the .NET SDK pin and optional sample and repository tooling. Public APIs, durable contracts and assembly identity remain unchanged.",
   "creators": [
     {
       "name": "Cavell, Christopher D.",

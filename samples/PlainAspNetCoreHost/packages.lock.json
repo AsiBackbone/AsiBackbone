@@ -87,8 +87,8 @@
       "asibackbone.aspnetcore": {
         "type": "Project",
         "dependencies": {
-          "AsiBackbone.Core": "[7.5.10, )",
-          "AsiBackbone.DependencyInjection": "[7.5.10, )"
+          "AsiBackbone.Core": "[7.5.11, )",
+          "AsiBackbone.DependencyInjection": "[7.5.11, )"
         }
       },
       "asibackbone.core": {
@@ -100,8 +100,8 @@
       "asibackbone.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
-          "AsiBackbone.Core": "[7.5.10, )",
-          "AsiBackbone.DependencyInjection": "[7.5.10, )",
+          "AsiBackbone.Core": "[7.5.11, )",
+          "AsiBackbone.DependencyInjection": "[7.5.11, )",
           "Microsoft.EntityFrameworkCore": "[10.0.16, )",
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.16, )"
         }
@@ -109,15 +109,15 @@
       "asibackbone.signing.localdevelopment": {
         "type": "Project",
         "dependencies": {
-          "AsiBackbone.Core": "[7.5.10, )",
-          "AsiBackbone.DependencyInjection": "[7.5.10, )"
+          "AsiBackbone.Core": "[7.5.11, )",
+          "AsiBackbone.DependencyInjection": "[7.5.11, )"
         }
       },
       "asibackbone.storage.inmemory": {
         "type": "Project",
         "dependencies": {
-          "AsiBackbone.Core": "[7.5.10, )",
-          "AsiBackbone.DependencyInjection": "[7.5.10, )"
+          "AsiBackbone.Core": "[7.5.11, )",
+          "AsiBackbone.DependencyInjection": "[7.5.11, )"
         }
       },
       "Microsoft.EntityFrameworkCore": {
