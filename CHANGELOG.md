@@ -6,11 +6,21 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [7.5.11] - 2027-01-01
+
 - CI compiles the C# examples in the README, the API gating quickstart, and
   three ASP.NET Core integration pages against the repository's source (#1027).
 - Corrected two documentation examples that did not compile: the quickstart's
   policy marker and the integration boundary page's storage registration.
-  No package behavior or public API changed.
+- The repository SDK pin advances from 10.0.400 to 10.0.405, and the packed
+  consumer smoke tests use Microsoft.AspNetCore.TestHost 10.0.16 (#1029).
+- The optional Aspire sample uses MessagePack 4.1.2 (#1029), and coverage
+  reporting uses dotnet-reportgenerator-globaltool 5.6.4 (#1028).
+- The Web API template now references AsiBackbone 7.5.11 and includes
+  the corresponding lock file. Library source, third-party dependency
+  minimums, public APIs, durable schemas, runtime decision behavior and
+  the net10.0 target remain unchanged. File version advances to 7.5.11.0
+  while assembly identity remains 7.0.0.0.
 
 ## [7.5.10] - 2026-12-25
 
