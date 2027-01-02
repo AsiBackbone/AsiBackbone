@@ -1,0 +1,7 @@
+# The code here must match the published pages, which favor readable examples over the repository's style rules.
+# Formatting rules still apply.
+[*.cs]
+dotnet_diagnostic.IDE0007.severity = none
+dotnet_diagnostic.IDE0046.severity = none
+dotnet_diagnostic.IDE0053.severity = none
+dotnet_diagnostic.IDE0059.severity = none

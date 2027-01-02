@@ -131,6 +131,28 @@ dotnet tool run docfx docs/docfx.json --warningsAsErrors --serve
 
 CI and publishing build DocFX with `--warningsAsErrors`, so any DocFX warning fails the build. `scripts/Validate-DocFxStrictBuild.ps1` keeps every workflow build strict.
 
+### C# examples
+
+DocFX publishes C# code without compiling it. CI compiles every C# example in these pages against the repository's source:
+
+- `README.md`
+- `docs/articles/quickstart-api-gating.md`
+- `docs/articles/aspnetcore-endpoint-governance.md`
+- `docs/articles/add-asibackbone-builder-facade.md`
+- `docs/articles/aspnetcore-integration-boundary.md`
+
+The examples are compiled, not run. Examples on other pages are not checked.
+
+The code is kept in `samples/DocumentationExamples`. When you change a C# example in a covered page, make the same change there, then run:
+
+```powershell
+./scripts/Test-DocumentationExamples.ps1
+```
+
+The sample stays outside the solution so the dedicated read-only job builds it separately. For each example, copy leading imports as `// using Namespace;` comments in the region and add the actual imports at file scope.
+
+To cover another page, add it to this list and to `$coveredPages` in the script, and add its examples to the project in page order.
+
 Documentation should clearly separate:
 
 - implemented stable behavior;
