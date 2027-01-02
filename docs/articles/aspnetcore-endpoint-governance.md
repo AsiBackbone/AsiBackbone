@@ -68,7 +68,7 @@ The fluent methods add endpoint metadata. The middleware resolves that metadata 
 
 ### What the policy marker does, and what it does not
 
-`MarkGovernancePolicy<TPolicy>()` records a marker. It does not select an evaluation path.
+`MarkGovernancePolicy<TPolicy>()` records a marker. It does not select an evaluation path. `TPolicy` must implement `IGovernanceDecisionPolicy<GovernanceEvaluationContext>`; for any other marker type, use `MarkGovernancePolicy(typeof(MyMarker))`.
 
 The framework does not resolve the marked type or derive a constraint set from it. The registered `IGovernancePolicyEvaluator` evaluates **every** registered constraint on **every** governed endpoint, whichever policy type an endpoint carries. What the marker controls is whether policy evaluation runs at all: an endpoint with no policy marker skips the policy stage.
 

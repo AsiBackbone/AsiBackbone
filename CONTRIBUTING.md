@@ -103,7 +103,14 @@ The smoke scripts pack local package artifacts, create temporary external consum
 
 Package versions are managed centrally in `Directory.Packages.props`, and every project commits a `packages.lock.json`. Central transitive pinning is deliberately disabled for this package family; the [Central Transitive Pinning Decision Record](docs/articles/central-transitive-pinning-decision.md) explains why. When you change dependencies:
 
-- Add or change versions in `Directory.Packages.props`, never in project files, then run `dotnet restore AsiBackbone.slnx --force-evaluate` and commit every changed lock file with the change. The Aspire AppHost sample keeps one lock file per platform; follow its README.
+- Add or change versions in `Directory.Packages.props`, never in project files. Run both restores because the documentation examples project is outside the solution.
+
+  ```powershell
+  dotnet restore AsiBackbone.slnx --force-evaluate
+  dotnet restore samples/DocumentationExamples --force-evaluate
+  ```
+
+  Follow the Aspire AppHost sample README for its platform-specific lock files. Commit all changed lock files with the dependency update.
 - Add a `PackageVersion` only for a package that some project references directly. A `PackageVersion` for a package no project references does nothing while pinning is disabled.
 - To lift a vulnerable or outdated transitive package in a test, sample, benchmark, or tool, add an explicit `PackageReference` in the affected project only.
 - A shipped package's declared dependencies are a consumer-facing contract. Adding, removing, or promoting a dependency of a project under `src` must update that package's reviewed dependencies in `scripts/Validate-NuGetPackageMetadata.ps1` and be described in the changelog's compatibility notes. Prefer raising an existing direct dependency over adding a new one to fix a transitive package.
@@ -130,6 +137,28 @@ dotnet tool run docfx docs/docfx.json --warningsAsErrors --serve
 ```
 
 CI and publishing build DocFX with `--warningsAsErrors`, so any DocFX warning fails the build. `scripts/Validate-DocFxStrictBuild.ps1` keeps every workflow build strict.
+
+### C# examples
+
+DocFX publishes C# code without compiling it. CI compiles every C# example in these pages against the repository's source:
+
+- `README.md`
+- `docs/articles/quickstart-api-gating.md`
+- `docs/articles/aspnetcore-endpoint-governance.md`
+- `docs/articles/add-asibackbone-builder-facade.md`
+- `docs/articles/aspnetcore-integration-boundary.md`
+
+The examples are compiled, not run. Examples on other pages are not checked.
+
+The code is kept in `samples/DocumentationExamples`. When you change a C# example in a covered page, make the same change there, then run:
+
+```powershell
+./scripts/Test-DocumentationExamples.ps1
+```
+
+The sample stays outside the solution so the dedicated read-only job builds it separately. For each example, copy leading imports as `// using Namespace;` comments in the region and add the actual imports at file scope.
+
+To cover another page, add it to this list and to `$coveredPages` in the script, and add its examples to the project in page order.
 
 Documentation should clearly separate:
 

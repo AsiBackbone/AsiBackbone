@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsPublishable>false</IsPublishable>
+    <AsiBackboneSuppressMissingXmlDocs>true</AsiBackboneSuppressMissingXmlDocs>
+
+    <!-- The code must match the published pages, so only compiler diagnostics apply. They still fail the build. -->
+    <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
+    <EnableNETAnalyzers>false</EnableNETAnalyzers>
+  </PropertyGroup>
+
+  <!-- scripts/Test-DocumentationExamples.ps1 -SelfTest adds a file that must not compile. -->
+  <ItemGroup Condition="'$(DocumentationExampleFixture)' != ''">
+    <Compile Include="$(DocumentationExampleFixture)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AsiBackbone.AspNetCore\AsiBackbone.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\src\AsiBackbone.Core\AsiBackbone.Core.csproj" />
+    <ProjectReference Include="..\..\src\AsiBackbone.DependencyInjection\AsiBackbone.DependencyInjection.csproj" />
+    <ProjectReference Include="..\..\src\AsiBackbone.EntityFrameworkCore\AsiBackbone.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\src\AsiBackbone.OpenTelemetry\AsiBackbone.OpenTelemetry.csproj" />
+    <ProjectReference Include="..\..\src\AsiBackbone.Signing.LocalDevelopment\AsiBackbone.Signing.LocalDevelopment.csproj" />
+    <ProjectReference Include="..\..\src\AsiBackbone.Signing.ManagedKey\AsiBackbone.Signing.ManagedKey.csproj" />
+    <ProjectReference Include="..\..\src\AsiBackbone.Storage.InMemory\AsiBackbone.Storage.InMemory.csproj" />
+  </ItemGroup>
+
+</Project>

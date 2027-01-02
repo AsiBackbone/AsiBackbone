@@ -239,6 +239,12 @@
       href: release-notes-800.md
     - name: 8.0.0 Release Readiness Record (draft)
       href: release-readiness-800.md
+    - name: 7.5.11 Release Notes
+      href: release-notes-7511.md
+    - name: 7.5.11 Release Readiness Record
+      href: release-readiness-7511.md
+    - name: 7.5.11 Consumer Verification Guide
+      href: consumer-verification-7511.md
     - name: 7.5.10 Release Notes
       href: release-notes-7510.md
     - name: 7.5.10 Release Readiness Record

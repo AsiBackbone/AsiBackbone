@@ -119,9 +119,9 @@ The DocFX header search is available for package names, API concepts, and articl
 
 ## Current stable package family
 
-Stable `7.x` package family. The current release is `7.5.10`.
+Stable `7.x` package family. The current release is `7.5.11`.
 
-`7.5.10` updates Microsoft.Extensions.Options and Microsoft.Extensions.DependencyInjection to 10.0.16 and refreshes Aspire sample dependencies and CI workflows without changing public APIs, durable contracts, or runtime decision
+`7.5.11` compiles documentation C# examples in CI, corrects two examples that did not build, and refreshes the .NET SDK pin and optional sample and repository tooling without changing public APIs, durable contracts, or runtime decision
 behavior.
 
 Managed assemblies retain binary identity `7.0.0.0` throughout the compatible `7.x` line.
@@ -196,6 +196,8 @@ Package-specific READMEs and release notes define which surfaces are stable, opt
 
 ### Releases and compatibility
 
+* [7.5.11 Release Notes](articles/release-notes-7511.md)
+* [7.5.11 Consumer Verification Guide](articles/consumer-verification-7511.md)
 * [7.5.10 Release Notes](articles/release-notes-7510.md)
 * [7.5.10 Consumer Verification Guide](articles/consumer-verification-7510.md)
 * [7.5.9 Release Notes](articles/release-notes-759.md)
