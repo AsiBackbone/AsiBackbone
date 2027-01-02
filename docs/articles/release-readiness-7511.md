@@ -1,6 +1,6 @@
 # AsiBackbone 7.5.11 Release Readiness Record
 
-Release date: 2027-01-02
+Release date: 2027-01-01
 
 This maintenance patch compiles documentation C# examples in CI, corrects two examples that did not build, and refreshes the .NET SDK pin and optional sample and repository tooling.
 
@@ -14,7 +14,7 @@ when its evidence exists.
 - [x] `Directory.Build.props` resolves package version `7.5.11`.
 - [x] `AssemblyVersion` remains `7.0.0.0` and `FileVersion` is `7.5.11.0`.
 - [x] `CITATION.cff` and `.zenodo.json` report version `7.5.11`, release date
-  `2027-01-02`, and canonical product title `AsiBackbone`.
+  `2027-01-01`, and canonical product title `AsiBackbone`.
 - [x] Template fallback package references and the five-minute evaluator use
   `7.5.11`.
 - [x] Tracked NuGet lock files are refreshed for the `7.5.11` in-repository

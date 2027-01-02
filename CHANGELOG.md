@@ -6,7 +6,7 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
-## [7.5.11] - 2027-01-02
+## [7.5.11] - 2027-01-01
 
 - CI compiles the C# examples in the README, the API gating quickstart, and
   three ASP.NET Core integration pages against the repository's source (#1027).

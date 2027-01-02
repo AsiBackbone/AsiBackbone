@@ -1,6 +1,6 @@
 # AsiBackbone 7.5.11 Release Notes
 
-Release date: 2027-01-02
+Release date: 2027-01-01
 
 This maintenance patch compiles documentation C# examples in CI, corrects two examples that did not build, and refreshes the .NET SDK pin and optional sample and repository tooling.
 

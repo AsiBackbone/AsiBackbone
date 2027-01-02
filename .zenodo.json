@@ -1,7 +1,7 @@
 {
   "title": "AsiBackbone",
   "version": "7.5.11",
-  "publication_date": "2027-01-02",
+  "publication_date": "2027-01-01",
   "upload_type": "software",
   "description": "AsiBackbone 7.5.11 compiles documentation C# examples in CI, corrects two examples that did not build, and refreshes the .NET SDK pin and optional sample and repository tooling. Public APIs, durable contracts and assembly identity remain unchanged.",
   "creators": [
