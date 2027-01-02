@@ -149,6 +149,8 @@ The code is kept in `samples/DocumentationExamples`. When you change a C# exampl
 ./scripts/Test-DocumentationExamples.ps1
 ```
 
+The sample stays outside the solution so the dedicated read-only job builds it separately. For each example, copy leading imports as `// using Namespace;` comments in the region and add the actual imports at file scope.
+
 To cover another page, add it to this list and to `$coveredPages` in the script, and add its examples to the project in page order.
 
 Documentation should clearly separate:
