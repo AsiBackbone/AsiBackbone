@@ -103,9 +103,14 @@ builder.Services.AddAsiBackboneAspNetCore(options =>
 Provider-specific or host-specific services should be added separately:
 
 ```csharp
-builder.Services.AddAsiBackboneInMemoryStorage();
-builder.Services.AddAsiBackboneEntityFrameworkCore();
+builder.Services.AddAsiBackbone(backbone =>
+{
+    backbone.UseEfCoreAuditLedger<ApplicationDbContext>();
+    backbone.UseEfCoreGovernanceOutbox<ApplicationDbContext>();
+});
 ```
+
+For local samples and tests, call `UseInMemoryAuditLedger()` and `UseInMemoryGovernanceOutbox()` instead. Neither is durable.
 
 The ASP.NET Core package does not implicitly register EF Core, in-memory persistence, signing providers, concrete policy rules, host authentication handlers, MVC, Razor Pages, Minimal API endpoints, or middleware enforcement.
 

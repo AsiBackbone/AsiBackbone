@@ -22,6 +22,7 @@
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/AsiBackboneAspireAppHost/AsiBackbone.Samples.AspireAppHost.csproj" />
+    <Project Path="samples/DocumentationExamples/AsiBackbone.Samples.DocumentationExamples.csproj" />
     <Project Path="samples/NcatAuditCompletionAdapter/AsiBackbone.Samples.NcatAuditCompletionAdapter.csproj" />
     <Project Path="samples/PlainAspNetCoreHost/AsiBackbone.Samples.PlainAspNetCoreHost.csproj">
       <Build Solution="Debug|*" Project="false" />

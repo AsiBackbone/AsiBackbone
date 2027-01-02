@@ -6,6 +6,12 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+- CI compiles the C# examples in the README, the API gating quickstart, and
+  three ASP.NET Core integration pages against the repository's source (#1027).
+- Corrected two documentation examples that did not compile: the quickstart's
+  policy marker and the integration boundary page's storage registration.
+  No package behavior or public API changed.
+
 ## [7.5.10] - 2026-12-25
 
 - Microsoft.Extensions.Options and Microsoft.Extensions.DependencyInjection
