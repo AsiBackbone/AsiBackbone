@@ -9,6 +9,14 @@ using AsiBackbone.Core.Evaluation;
 using AsiBackbone.Storage.InMemory.Audit;
 
 // Begin example docs/articles/quickstart-api-gating.md:1
+// using AsiBackbone.AspNetCore.DependencyInjection;
+// using AsiBackbone.AspNetCore.Endpoints;
+// using AsiBackbone.Core.Actors;
+// using AsiBackbone.Core.Audit;
+// using AsiBackbone.Core.Constraints;
+// using AsiBackbone.Core.Decisions;
+// using AsiBackbone.Core.Evaluation;
+// using AsiBackbone.Storage.InMemory.Audit;
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 // Registers the ASP.NET Core adapter layer.

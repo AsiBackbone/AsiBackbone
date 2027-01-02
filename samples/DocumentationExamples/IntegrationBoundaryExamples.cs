@@ -16,6 +16,7 @@ internal static class IntegrationBoundaryExamples
     internal static void RegisterAspNetCore(WebApplicationBuilder builder)
     {
         // Begin example docs/articles/aspnetcore-integration-boundary.md:1
+        // using AsiBackbone.AspNetCore.DependencyInjection;
         builder.Services.AddAsiBackboneAspNetCore();
         // End example
     }
@@ -49,6 +50,8 @@ internal static class IntegrationBoundaryExamples
     internal static void CreateReceipt(IHttpGovernanceRequestCorrelationResolver correlationResolver, GovernanceActorContext actor, GovernanceDecision decision)
     {
         // Begin example docs/articles/aspnetcore-integration-boundary.md:4
+        // using AsiBackbone.AspNetCore.Correlation;
+        // using AsiBackbone.Core.Audit;
         GovernanceHttpRequestCorrelation correlation = correlationResolver.ResolveRequestCorrelation();
 
         DecisionReceipt receipt = correlation.CreateDecisionReceipt(
@@ -61,6 +64,8 @@ internal static class IntegrationBoundaryExamples
     internal static IResult MapDecision()
     {
         // Begin example docs/articles/aspnetcore-integration-boundary.md:5
+        // using AsiBackbone.AspNetCore.Results;
+        // using AsiBackbone.Core.Decisions;
         GovernanceDecision decision = GovernanceDecision.Deny(
             "policy.denied",
             "Internal policy detail for audit only.",
@@ -73,6 +78,7 @@ internal static class IntegrationBoundaryExamples
     internal static IResult MapDecisionWithDetails(GovernanceDecision decision)
     {
         // Begin example docs/articles/aspnetcore-integration-boundary.md:6
+        // using AsiBackbone.AspNetCore.Results;
         GovernanceHttpResultMappingOptions mappingOptions = new()
         {
             IncludeReasonMessages = true,
@@ -87,6 +93,8 @@ internal static class IntegrationBoundaryExamples
     internal static void CreateChallenge(IAcknowledgmentChallengeService acknowledgmentChallengeService, GovernanceActorContext actor)
     {
         // Begin example docs/articles/aspnetcore-integration-boundary.md:7
+        // using AsiBackbone.AspNetCore.Acknowledgments;
+        // using AsiBackbone.Core.Decisions;
         GovernanceDecision decision = GovernanceDecision.RequireAcknowledgment(
             "risk.high",
             "Manual acknowledgment is required before execution.",

@@ -5,8 +5,9 @@ Checks that the C# examples in the covered documentation pages compile against t
 
 .DESCRIPTION
 Each C# block in a covered page must appear unchanged between "// Begin example <page>:<number>" and
-"// End example" comments in samples/DocumentationExamples. Using directives at the start of a block are compared with
-the directives of the file instead. The project is then built, so a missing API member fails the check.
+"// End example" comments in samples/DocumentationExamples. C# allows using directives only at the top of a file, so a
+region lists those at the start of its block as comments, and the file must contain each one. The project is then built,
+so a missing API member fails the check.
 
 The examples are compiled, not run.
 
@@ -58,10 +59,12 @@ function Get-Failures {
         foreach ($region in [regex]::Matches($Sources[$name], $pattern)) {
             $key = $region.Groups[2].Value
             if ($examples.ContainsKey($key)) { "Example $key appears more than once."; continue }
-            $examples[$key] = @{
-                Code = $region.Groups[3].Value -replace "(?m)^$($region.Groups[1].Value)", ''
-                Usings = $usings
-                File = $name
+            $content = $region.Groups[3].Value -replace "(?m)^$($region.Groups[1].Value)", ''
+            $parts = [regex]::Match($content, '(?s)^((?:// using [\w.]+;\n)*)(.*)$')
+            $listed = $parts.Groups[1].Value -replace '(?m)^// ', ''
+            $examples[$key] = @{ Code = $parts.Groups[2].Value; Usings = $listed; File = $name }
+            foreach ($using in $listed.Split("`n", [StringSplitOptions]::RemoveEmptyEntries)) {
+                if ($usings -cnotcontains $using) { "$name lists '$using' for example $key but does not contain it." }
             }
         }
     }
@@ -84,11 +87,7 @@ function Get-Failures {
 
             $examples.Remove($key)
             $parts = [regex]::Match($block.Groups[2].Value, '(?s)^((?:using [\w.]+;\n)*)\n*(.*)$')
-            foreach ($using in $parts.Groups[1].Value.Split("`n", [StringSplitOptions]::RemoveEmptyEntries)) {
-                if ($example.Usings -cnotcontains $using) { "$($example.File) is missing '$using' from ${page}:$line." }
-            }
-
-            if ($example.Code -cne $parts.Groups[2].Value) {
+            if ($example.Usings -cne $parts.Groups[1].Value -or $example.Code -cne $parts.Groups[2].Value) {
                 "The C# example at ${page}:$line differs from region '$key' in $($example.File). Make the same change in both places."
             }
         }
@@ -125,7 +124,9 @@ if ($SelfTest) {
     $fence = '```'
     $cases = [ordered]@{
         'a changed example' = @($text.Replace('.EmitGovernanceAudit();', '.EmitAudit();'), 'differs from region')
-        'a changed using directive' = @($text.Replace('using AsiBackbone.Core.Audit;', 'using AsiBackbone.Core.Auditing;'), 'is missing ''using')
+        'a removed using directive' = @($text.Replace("using AsiBackbone.Core.Audit;`n", ''), 'differs from region')
+        'a using directive that only another example has' = @(
+            $text.Replace("${fence}csharp`n.Mark", "${fence}csharp`nusing AsiBackbone.AspNetCore.Endpoints;`n`n.Mark"), 'differs from region')
         'an added example' = @("$text`n${fence}csharp`nvar added = 1;`n$fence`n", 'has no region')
         'a removed example' = @($text.Substring(0, $text.LastIndexOf("${fence}csharp")), 'has no example in a covered page')
         'a page without examples' = @('No code.', 'has no C# examples')
